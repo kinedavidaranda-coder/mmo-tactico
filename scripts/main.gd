@@ -288,6 +288,8 @@ const SHIELD_ROT = Vector3(-90, 90, 0)
 const BOOK_POS = Vector3(0.0, 0.12, 0.06)       # libro del Mago, en la mano izquierda
 const BOOK_ROT = Vector3(0, 0, 90)
 const ORB_POS = Vector3(0.0, 0.12, 0.05)        # esfera de rayo, en la mano derecha
+const CLAW_POS = Vector3(0.0, 0.04, 0.0)        # garras del Asesino, en las dos manos (ejes de Mixamo: +Y hacia los dedos)
+const CLAW_ROT = Vector3(0, 0, 0)
 var hero_model: Node3D = null
 var hero_anim: AnimationPlayer = null
 var hero_cur := ""
@@ -2896,6 +2898,9 @@ func build_hero(path: String) -> void:
 	if weapon.get("wtype", "") == "libro":
 		attach_book(sk, k, gold, cloth)
 		return
+	if weapon.get("wtype", "") == "garras":
+		attach_claws(sk, k, steel, cloth)
+		return
 	var rhs := hand_holder(sk, "mixamorig_RightHand", k)
 	var sword := Node3D.new()
 	sword.position = SWORD_POS
@@ -2922,15 +2927,53 @@ func build_hero(path: String) -> void:
 	var band := box(Vector3(0.5, 0.08, 0.055), Color.WHITE, Vector3(0, -0.2, 0.095), shield)
 	band.material_override = cloth
 
-# nodo pegado a un hueso de la mano, en metros
+# nodo pegado a un hueso de la mano, en metros. Si el esqueleto no usa los nombres de Mixamo,
+# busca el hueso de esa mano por su nombre (por ejemplo "R Hand" o "hand.L").
 func hand_holder(sk: Skeleton3D, bone: String, k: float) -> Node3D:
 	var att := BoneAttachment3D.new()
-	att.bone_name = bone
+	att.bone_name = find_hand_bone(sk, bone)
 	sk.add_child(att)
 	var holder := Node3D.new()
 	holder.scale = Vector3.ONE * k
 	att.add_child(holder)
 	return holder
+
+func find_hand_bone(sk: Skeleton3D, bone: String) -> String:
+	if sk.find_bone(bone) >= 0:
+		return bone
+	var right := bone.contains("Right")
+	for i in sk.get_bone_count():
+		var n := sk.get_bone_name(i).to_lower().replace(" ", "_").replace(".", "_")
+		if not n.contains("hand"):
+			continue
+		var is_r := n.contains("right") or n.contains("_r_") or n.ends_with("_r") or n.begins_with("r_")
+		var is_l := n.contains("left") or n.contains("_l_") or n.ends_with("_l") or n.begins_with("l_")
+		if (right and is_r) or (not right and is_l):
+			return sk.get_bone_name(i)
+	return bone
+
+# Garras ocultas: tres cuchillas curvas sobre los nudillos de cada mano y un brazal de cuero
+func attach_claws(sk: Skeleton3D, k: float, steel: StandardMaterial3D, cloth: StandardMaterial3D) -> void:
+	var leather := hero_material(Color("#3a2c22"))
+	pmats.append(leather)
+	for hand in ["mixamorig_RightHand", "mixamorig_LeftHand"]:
+		var holder := hand_holder(sk, hand, k)
+		var claws := Node3D.new()
+		claws.position = CLAW_POS
+		claws.rotation_degrees = CLAW_ROT
+		holder.add_child(claws)
+		var bracer := box(Vector3(0.11, 0.12, 0.1), Color.WHITE, Vector3(0, -0.06, 0), claws)
+		bracer.material_override = leather
+		var band := box(Vector3(0.115, 0.03, 0.105), Color.WHITE, Vector3(0, -0.02, 0), claws)
+		band.material_override = cloth
+		for i in 3:
+			var x := (i - 1) * 0.032
+			# cada cuchilla son dos tramos, el de la punta inclinado hacia adelante (curva)
+			var base := box(Vector3(0.012, 0.14, 0.022), Color.WHITE, Vector3(x, 0.08, 0.03), claws)
+			base.material_override = steel
+			var tip := box(Vector3(0.01, 0.11, 0.018), Color.WHITE, Vector3(x, 0.19, 0.055), claws)
+			tip.rotation_degrees.x = 22
+			tip.material_override = steel
 
 # Libro de tormentas: el libro abierto en la mano izquierda y una esfera de rayo en la derecha
 func attach_book(sk: Skeleton3D, k: float, gold: StandardMaterial3D, cloth: StandardMaterial3D) -> void:
