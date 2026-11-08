@@ -285,6 +285,9 @@ const SWORD_POS = Vector3(0.0, 0.08, 0.03)
 const SWORD_ROT = Vector3(0, 0, 90)
 const SHIELD_POS = Vector3(0.05, 0.08, 0.0)
 const SHIELD_ROT = Vector3(-90, 90, 0)
+const BOOK_POS = Vector3(0.0, 0.12, 0.06)       # libro del Mago, en la mano izquierda
+const BOOK_ROT = Vector3(0, 0, 90)
+const ORB_POS = Vector3(0.0, 0.12, 0.05)        # esfera de rayo, en la mano derecha
 var hero_model: Node3D = null
 var hero_anim: AnimationPlayer = null
 var hero_cur := ""
@@ -2888,14 +2891,12 @@ func build_hero(path: String) -> void:
 	var steel := hero_material(Color("#dfe6ee"))
 	var cloth := hero_material(weapon.color)
 	pmats.append_array([gold, steel, cloth])
-	# el esqueleto de Mixamo viene en centímetros: compensamos la escala para trabajar en metros
+	# el esqueleto de Mixamo puede venir en centímetros: compensamos la escala para trabajar en metros
 	var k: float = HERO_SCALE / max(0.0001, sk.global_transform.basis.get_scale().x)
-	var rh := BoneAttachment3D.new()
-	rh.bone_name = "mixamorig_RightHand"
-	sk.add_child(rh)
-	var rhs := Node3D.new()
-	rhs.scale = Vector3.ONE * k
-	rh.add_child(rhs)
+	if weapon.get("wtype", "") == "libro":
+		attach_book(sk, k, gold, cloth)
+		return
+	var rhs := hand_holder(sk, "mixamorig_RightHand", k)
 	var sword := Node3D.new()
 	sword.position = SWORD_POS
 	sword.rotation_degrees = SWORD_ROT
@@ -2906,12 +2907,7 @@ func build_hero(path: String) -> void:
 	guard.material_override = gold
 	var grip := box(Vector3(0.045, 0.16, 0.045), Color.WHITE, Vector3(0, -0.04, 0), sword)
 	grip.material_override = gold
-	var lh := BoneAttachment3D.new()
-	lh.bone_name = "mixamorig_LeftHand"
-	sk.add_child(lh)
-	var lhs := Node3D.new()
-	lhs.scale = Vector3.ONE * k
-	lh.add_child(lhs)
+	var lhs := hand_holder(sk, "mixamorig_LeftHand", k)
 	var shield := Node3D.new()
 	shield.position = SHIELD_POS
 	shield.rotation_degrees = SHIELD_ROT
@@ -2925,6 +2921,48 @@ func build_hero(path: String) -> void:
 	emblem.rotation_degrees.z = 45
 	var band := box(Vector3(0.5, 0.08, 0.055), Color.WHITE, Vector3(0, -0.2, 0.095), shield)
 	band.material_override = cloth
+
+# nodo pegado a un hueso de la mano, en metros
+func hand_holder(sk: Skeleton3D, bone: String, k: float) -> Node3D:
+	var att := BoneAttachment3D.new()
+	att.bone_name = bone
+	sk.add_child(att)
+	var holder := Node3D.new()
+	holder.scale = Vector3.ONE * k
+	att.add_child(holder)
+	return holder
+
+# Libro de tormentas: el libro abierto en la mano izquierda y una esfera de rayo en la derecha
+func attach_book(sk: Skeleton3D, k: float, gold: StandardMaterial3D, cloth: StandardMaterial3D) -> void:
+	var lhs := hand_holder(sk, "mixamorig_LeftHand", k)
+	var book := Node3D.new()
+	book.position = BOOK_POS
+	book.rotation_degrees = BOOK_ROT
+	lhs.add_child(book)
+	var pages := hero_material(Color("#f1e6c8"))
+	var rune := glow_mat(Color("#fff27a"), 1.6)
+	pmats.append_array([pages, rune])
+	for side in [-1.0, 1.0]:
+		var half := Node3D.new()
+		half.rotation_degrees.z = 12.0 * side           # abierto, con las tapas un poco levantadas
+		book.add_child(half)
+		var cover := box(Vector3(0.17, 0.025, 0.24), Color.WHITE, Vector3(0.09 * side, 0, 0), half)
+		cover.material_override = cloth
+		var leaf := box(Vector3(0.155, 0.03, 0.22), Color.WHITE, Vector3(0.085 * side, 0.02, 0), half)
+		leaf.material_override = pages
+		var corner := box(Vector3(0.04, 0.03, 0.04), Color.WHITE, Vector3(0.16 * side, 0.005, 0.1), half)
+		corner.material_override = gold
+	var spine := box(Vector3(0.03, 0.035, 0.25), Color.WHITE, Vector3(0, -0.005, 0), book)
+	spine.material_override = gold
+	var glyph := box(Vector3(0.06, 0.01, 0.06), Color.WHITE, Vector3(0.08, 0.045, 0), book)
+	glyph.material_override = rune
+	glyph.rotation_degrees.y = 45
+	var rhs := hand_holder(sk, "mixamorig_RightHand", k)
+	var orb := sphere(0.07, Color.WHITE, ORB_POS, rhs)
+	orb.material_override = rune
+	var halo := sphere(0.11, Color.WHITE, ORB_POS, rhs)
+	halo.material_override = ind_mat(Color("#bfe4ff"), 0.35)
+	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func play_action(n: String, dur: float, spd: float) -> void:
 	if hero_anim == null or not hero_anim.has_animation(n):
@@ -2942,7 +2980,8 @@ func update_hero_anim(dt: float) -> void:
 	var target := "idle"
 	var spd := 1.0
 	if P.dead > 0:
-		target = "death"
+		# si el héroe tiene dos muertes, elige una al azar
+		target = hero_cur if hero_cur.begins_with("death") else ("death_b" if hero_anim.has_animation("death_b") and randf() < 0.5 else "death")
 	elif act_t > 0:
 		return
 	elif moving:
@@ -4062,6 +4101,7 @@ func try_basic() -> void:
 			var mw := mouse_world()
 			d = Vector2(mw.x - P.x, mw.y - P.z).normalized()
 		face(d.x, d.y)
+		play_action("attack", 0.6, 2.6)
 		var col := Color("#ff7a1a") if oil == "fuego" else (Color("#fff27a") if oil == "rayo" else Color.WHITE)
 		fire_proj({"range": basic_range(), "speed": b.speed, "width": b.width, "dmg": b.dmg, "bounce_basic": b.get("bounce", false)}, d, {"basic": true, "el": oil, "color": col})
 	P.cds.basic = b.cd / (1.3 if P.hunt_t > 0 else 1.0)
@@ -4219,7 +4259,10 @@ func cast_skill(slot: String, use_mouse: bool) -> void:
 					P.speed_t = s.dur
 			flash_fx("ring", P.x, P.z, 2.0, d, Color.WHITE)
 	P.cds[slot] = skill_cd(slot)
-	play_action("skill", 0.9, 2.0)
+	if slot == "ult" and hero_anim and hero_anim.has_animation("ult"):
+		play_action("ult", 1.2, 2.0)
+	else:
+		play_action("skill", 0.9, 2.0)
 	P.weave = 3.0
 	if passive().effect == "chase":
 		P.chase = 3.0
