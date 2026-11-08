@@ -40,6 +40,15 @@ David diseñó el plano completo del reino. Los datos están en `diseño/imperio
 - El arranque no puede tardar más que hoy: generá la altura de a pedazos o guardala en caché en `user://`.
 - Si te parece mejor usar el plugin Terrain3D, proponéselo a David antes de instalarlo.
 
+**Sin pantallas de carga, como en BotW (decidido):** el mundo se carga de fondo mientras caminás. La única pantalla de carga es al teletransportarte, y ahí basta con un fundido corto mientras se carga el destino. Para lograrlo:
+- **Terreno precalculado:** la altura, los biomas y la ubicación de árboles y objetos se calculan una sola vez y se guardan en un archivo del proyecto (por ejemplo, `res://mundo/imperio_*.res`). Así no se genera nada al arrancar, que hoy tarda unos 5 s. Dejá un script que lo regenere cuando cambien los mapas.
+- **Dos niveles de detalle:**
+  - una malla gruesa de todo el reino (celdas de 32 m o más), siempre cargada, para que el horizonte, las montañas y la costa se vean desde lejos;
+  - chunks detallados alrededor del jugador, que se cargan antes de que llegue.
+- **Carga en segundo plano:** los chunks se arman en otro hilo (`WorkerThreadPool`). La escena solo los agrega cuando están listos, y por cuadro se agregan pocos objetos (un presupuesto de 2–3 ms), para que no haya tirones.
+- **Carga anticipada:** se prioriza la dirección hacia donde va el jugador. A caballo hay que mirar más lejos, porque se va más rápido.
+- **Solo lo cercano está activo:** los monstruos, la flora y la física se activan cerca del jugador. Lo lejano se ve, pero no se procesa.
+
 **Cómo hacerlo por partes (con un commit por parte):**
 1. Altura, costa y biomas, con streaming de chunks.
 2. Ríos, caminos y puentes.
