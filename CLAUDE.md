@@ -30,6 +30,7 @@ Proyecto de David Aranda: un MMORPG de acción táctica con skillshots, con hér
 - `assets/heroes/tanque.glb`: héroe hecho con Rodin, rig y animaciones de Mixamo (idle, run, strafe, attack, skill, death). Las otras clases todavía usan una cápsula.
 
 ## Convenciones y trampas conocidas
+- **El juego va a ser multijugador con servidor autoritativo** (ver tarea 0b). Todo código nuevo separa simulación (reglas, combate, IA, inventario) de presentación (nodos 3D, HUD, sonido), y la lógica recibe "acciones" del jugador en vez de leer `Input` directamente.
 - **Todo se arma desde código** (mundo, UI, personajes), no en escenas del editor. Los textos van en español.
 - GDScript: `:=` falla al inferir el tipo con expresiones Variant (valores de diccionarios, `max()`, elementos de arrays sin tipo). Usá tipos explícitos (`var x: float = ...`) o `maxf`/`maxi`.
 - La altura del suelo siempre sale de `H(x, z)`: tiene en cuenta el agua y los puentes. Todo lo que se posiciona en el mundo se suma sobre `H`.

@@ -59,6 +59,31 @@ David diseñó el plano completo del reino. Los datos están en `diseño/imperio
 Después de cada parte, mostrale a David una captura y esperá su OK antes de seguir.
 - [ ] 1 · [ ] 2 · [ ] 3 · [ ] 4 · [ ] 5
 
+## 0b. Multijugador: un mundo compartido (después de la tarea 0, antes de mostrárselo a los hermanos)
+David quiere terminar el Imperio y después jugarlo con sus hermanos en un **mundo compartido, no solo cooperativo**: cada uno anda por su lado o en grupo, hay duelos, comercio entre ellos y el mundo guarda lo que pasa. Es un mini-MMO para pocos jugadores (hasta unos 10).
+
+**Arquitectura (decidido):** cliente–servidor con **servidor autoritativo**. El servidor decide el combate, los drops, los monstruos, el inventario y el guardado; los clientes mandan lo que el jugador quiere hacer y muestran el resultado. El mismo programa puede correr en tres modos:
+1. **Anfitrión:** una compu es servidor y jugador a la vez (para empezar, en la misma casa o por internet con Tailscale/ZeroTier, sin tocar el router).
+2. **Cliente:** se une con la IP del anfitrión.
+3. **Servidor dedicado sin pantalla** (`--headless`): para más adelante, en un servidor alquilado, así el mundo queda siempre prendido.
+
+**Qué tiene que sincronizarse:** jugadores (posición, animación, vida, habilidades y sus indicadores de apuntado), monstruos y su IA (la corre el servidor), proyectiles y zonas, árboles, vetas, flora y cofres (el que lo agarra primero se lo lleva), mundo vivo (fuego, agua), oficios y comercio entre jugadores, duelos (con aceptación de los dos), chat y nombres sobre la cabeza.
+
+**Guardado:** lo guarda el servidor, por personaje, no en cada compu. Cada jugador tiene su cuenta simple (nombre y contraseña, guardada con hash) y su personaje.
+
+**Desde ya, mientras se hace la tarea 0:** separá la **simulación** (reglas del juego, combate, IA, inventario) de la **presentación** (nodos 3D, HUD, menú, sonido), para que después la simulación pueda correr en el servidor sin pantalla. Evitá que la lógica del juego dependa de `Input` o de la cámara directamente: que pase por "acciones" del jugador (moverse, apuntar, lanzar habilidad, interactuar).
+
+**Por partes:**
+1. Conexión anfitrión/cliente y dos jugadores moviéndose juntos.
+2. Combate y monstruos manejados por el servidor.
+3. Recursos, cofres e inventario.
+4. Duelos, comercio y chat.
+5. Cuentas y guardado en el servidor.
+6. Exportar el juego para Windows y una guía corta para David de cómo jugar con sus hermanos (Tailscale y página privada en itch.io).
+
+Después de cada parte, una prueba con dos ventanas del juego abiertas en la misma compu, y el OK de David.
+- [ ] 1 · [ ] 2 · [ ] 3 · [ ] 4 · [ ] 5 · [ ] 6
+
 ## 1. Clima y aclimatación (decidido)
 > **Actualización (mapa del mundo):** cada facción tiene un efecto para los extranjeros: Imperio → frío; Tierras Salvajes → veneno y calor; Reinos de Oriente → aumento del enfriamiento de habilidades; Arenas y Mares → lentitud y calor; Abismo → oscuridad. La demo solo tiene el territorio del Imperio y el jugador es local, así que alcanza con lo de abajo (frío en la nieve; el calor del desierto queda igual). Dejá el sistema preparado para sumar los otros efectos (un diccionario de efectos por facción), sin programarlos todavía.
 Reglas:
