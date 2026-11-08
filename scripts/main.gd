@@ -4655,8 +4655,9 @@ func update_game(dt: float) -> void:
 	var gc = cell_at(P.x, P.z)
 	P.hidden = gc != null and gc.st == "grass" and P.reveal_t <= 0 and P.dead <= 0
 	var pa := passive()
-	if pa.effect == "camo" and P.calm > 3 and not P.camo and P.dead <= 0:
-		P.camo = true
+	# Instinto: el Asesino se camufla solo dentro del pasto alto (Cacería lo camufla aparte)
+	if pa.effect == "camo" and P.hunt_t <= 0 and P.dead <= 0:
+		P.camo = P.hidden and P.calm > 1.0
 
 	if P.dead > 0:
 		P.dead -= dt
