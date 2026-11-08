@@ -3,6 +3,7 @@
 Este archivo es el buzón entre la charla de diseño (en claude.ai, donde está la Biblia) y Claude Code. Cuando termines una tarea, marcala con [x] y anotá debajo, en una línea, qué hiciste. No borres las tareas: David las usa para ver el avance.
 
 ## 1. Clima y aclimatación (decidido)
+> **Actualización (mapa del mundo):** cada facción tiene un efecto para los extranjeros: Imperio → frío; Tierras Salvajes → veneno y calor; Reinos de Oriente → aumento del enfriamiento de habilidades; Arenas y Mares → lentitud y calor; Abismo → oscuridad. La demo solo tiene el territorio del Imperio y el jugador es local, así que alcanza con lo de abajo (frío en la nieve; el calor del desierto queda igual). Dejá el sistema preparado para sumar los otros efectos (un diccionario de efectos por facción), sin programarlos todavía.
 Reglas:
 - **Zonas de clima.** Usá los biomas de `terrain.gd`: **frío** en Cumbres nevadas y Montañas del norte, **calor** en el Desierto de Arena Blanca (de día, cuando haya ciclo de día; mientras tanto, siempre). Cada zona es **dura** o **extrema**: extremas son las cumbres altas (por ejemplo, altura > 45 en la nieve) y el centro del desierto (x < -420).
 - **Sin protección,** el clima molesta pero no bloquea:
