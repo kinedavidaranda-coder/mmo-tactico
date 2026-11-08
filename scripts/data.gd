@@ -39,7 +39,7 @@ const CLASSES = [
 	{"id": "asesino", "start": "sapientia", "cls": "Asesino", "style": "Agente secreto", "color": Color("#b4a7d6"), "hp": 620, "speed": 7.4, "phys": true, "natural": "garras",
 	 "s1": {"name": "Zarpazo", "type": "dash", "range": 6.5, "width": 1.8, "dmg": 32, "cd": 4.0},
 	 "s2": {"name": "Bomba de humo", "type": "smoke", "radius": 4.0, "dur": 4.0, "slow": 0.4, "cd": 11.0},
-	 "passive": {"name": "Instinto", "effect": "camo", "desc": "En el pasto alto te camuflás; el primer golpe aturde y pega +50%."},
+	 "passive": {"name": "Instinto", "effect": "camo", "desc": "En el pasto alto te camuflás, y seguís camuflado 3 s al salir; el primer golpe aturde y pega +50%."},
 	 "s3": {"name": "Garra arrojadiza", "type": "proj", "range": 13.0, "speed": 32.0, "width": 0.7, "dmg": 38, "cd": 5.0},
 	 "ult": {"name": "Cacería", "type": "buff", "buff": "hunt", "dur": 5.0, "shots": 2, "cd": 30.0}},
 	{"id": "mago", "start": "sapientia", "cls": "Mago", "style": "Electromante", "color": Color("#f6b26b"), "hp": 560, "speed": 6.4, "phys": false, "natural": "libro",

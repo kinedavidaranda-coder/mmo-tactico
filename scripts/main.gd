@@ -11,6 +11,7 @@ const MAXR = {"s1": 8, "s2": 6, "s3": 4, "ult": 3}
 const SLOTNAME = {"s1": "Habilidad 1", "s2": "Habilidad 2", "s3": "Habilidad 3", "ult": "Definitiva", "passive": "Pasiva"}
 const KEYNAME = {"s1": "1", "s2": "2", "s3": "3", "ult": "4"}
 const XP_MAX = 1000.0
+const CAMO_LINGER = 3.0             # Asesino: segundos que sigue camuflado al salir del pasto alto
 const SAFE = Vector2(0, 0)
 const SAFE_R = 52.0                 # la capital Lumen es zona segura
 # ciudades: zonas seguras y puntos de inicio (en metros desde Lumen, según diseño/imperio/lugares.json)
@@ -44,6 +45,7 @@ class Player:
 	var lifesteal := 0.0
 	var lifesteal_t := 0.0
 	var camo := false
+	var camo_t := 0.0          # cuánto le queda de camuflaje después de salir del pasto
 	var hunt := 0
 	var hunt_t := 0.0
 	var range_buff := 0.0
@@ -4655,9 +4657,16 @@ func update_game(dt: float) -> void:
 	var gc = cell_at(P.x, P.z)
 	P.hidden = gc != null and gc.st == "grass" and P.reveal_t <= 0 and P.dead <= 0
 	var pa := passive()
-	# Instinto: el Asesino se camufla solo dentro del pasto alto (Cacería lo camufla aparte)
+	# Instinto: el Asesino se camufla en el pasto alto y sigue camuflado un rato al salir
+	# (atacar o recibir daño lo corta; Cacería lo camufla aparte)
 	if pa.effect == "camo" and P.hunt_t <= 0 and P.dead <= 0:
-		P.camo = P.hidden and P.calm > 1.0
+		if P.hidden and P.calm > 1.0:
+			P.camo = true
+			P.camo_t = CAMO_LINGER
+		elif P.camo:
+			P.camo_t -= dt
+			if P.camo_t <= 0:
+				P.camo = false
 
 	if P.dead > 0:
 		P.dead -= dt
