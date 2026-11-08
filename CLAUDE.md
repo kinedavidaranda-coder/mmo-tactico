@@ -17,12 +17,19 @@ Proyecto de David Aranda: un MMORPG de acción táctica con skillshots, con hér
 - Revisar errores de sintaxis sin abrir el juego:
   `godot --headless --path . --check-only --script scripts/main.gd` (y lo mismo con `menu.gd`, `data.gd`, `terrain.gd`)
 - Pruebas automáticas: un script `extends SceneTree` que instancie `main.tscn`, llame a `choose("tanque", "escudo")` y ejercite funciones. Correrlo con `godot --path . -s prueba.gd`. Borralo al terminar.
-- Al arrancar se genera el terreno, que tarda unos 5 s. No es un cuelgue.
+- El arranque tarda unos 2 s: el terreno ya viene horneado en `assets/imperio/mundo.bin`.
+- Si cambian los mapas de `diseño/imperio/` o las reglas de relieve, regenerá el terreno (unos 20 s):
+  `godot --headless --path . -s herramientas/generar_imperio.gd` (con `-- --vista C:/ruta/vista.png` guarda una imagen de control). Commiteá el `mundo.bin` nuevo.
+- `diseño/` tiene un `.gdignore`: Godot no importa esos mapas al juego (el generador los lee directo del disco).
 - `.godot/` está en `.gitignore`. Los archivos `*.gd.uid` **sí** van al repo: no los borres.
+- En la compu de David no hay `git` en el PATH: usá el de GitHub Desktop (`%LOCALAPPDATA%\GitHubDesktop\app-*\resources\app\git\cmd\git.exe`). Tampoco hay Python: las herramientas nuevas van como scripts de Godot.
+- Para probar sin pisar el guardado de David, copiá el proyecto a una carpeta temporal y cambiale `config/name` en `project.godot` (así `user://` es otra carpeta).
 
 ## Estructura
-- `scripts/main.gd` (~5000 líneas): todo el juego. Mundo, ciudades, vegetación, vetas, flora, monstruos e IA, combate, héroe, HUD, minimapa, oficios y guardado. Usa clases internas: `Player`, `Mob`, `Proj`, `Blast`, `Fx`, `Zone`, `FloatText`, `Cell`, `TreeObj`, `Puddle`.
-- `scripts/terrain.gd`: heightmap de 1024 m con resolución de 2 m, en chunks de 64. Define biomas (`biome_at`, `BIOME_NAMES`), caminos, río, lago, `CROSSINGS` (dónde van los puentes), colores y densidad de árboles.
+- `scripts/main.gd` (~5200 líneas): todo el juego. Mundo, ciudades, vegetación, vetas, flora, monstruos e IA, combate, héroe, HUD, minimapa, oficios y guardado. Usa clases internas: `Player`, `Mob`, `Proj`, `Blast`, `Fx`, `Zone`, `FloatText`, `Cell`, `TreeObj`, `Puddle`.
+  - **Contenido por pedazos** (sección "CONTENIDO POR PEDAZOS"): árboles, rocas, flora, vetas, cactus/palmeras/juncos y carteles de frontera se generan por pedazos de 128 m la primera vez que la cámara se acerca (`gen_content`, semilla por pedazo) y se dibujan solo cerca (`show_content`/`hide_content`). El estado (talado, roto, juntado) vive en los datos del pedazo, no en los nodos: para cambiar cómo se ve algo usá `tree_refresh`/`flora_refresh`, y `o.node` de una veta puede ser `null`. El pasto bajo va en cuadros de 64 m (`build_cover`). Todo lo maneja `stream_world(x, z, force)`, que se llama cada cuadro con la cámara y con `force = true` al aparecer o viajar.
+- `scripts/terrain.gd`: el Imperio de la Luz a escala real (6,2 × 4,3 km, celdas de 4 m). Lee `assets/imperio/mundo.bin` (altura, color, bioma y franja por celda). **Lumen está en (0, 0)**; un píxel del plano (px, py) es `((px − 979) × 5,1546, (py − 474,2) × 5,1546)` en metros. Malla por pedazos de 128 m con tres niveles de detalle hasta 620 m y un relieve grueso de todo el reino para el horizonte (`stream`). Consultas: `height`, `ground`, `slope`, `braw` (bioma del plano), `biome_at` (bioma del juego), `biome_name`, `zone_tier`, `is_foreign`, `tree_density`. Los caminos (`ROADS`) son los viejos recortados: los del plano llegan con la parte 2 de TAREAS.
+- `herramientas/generar_imperio.gd`: genera `mundo.bin` a partir de `diseño/imperio/` (biomas → relieve suavizado, costa, mesetas del Cañadón, dunas, picos de la franja 61–75, mesetas planas de las ciudades, colores).
 - `scripts/data.gd`: datos puros. Facciones, tipos de arma, clases con sus kits, bestiario (`MOBDEF` con `temper` y `ai`), franjas de nivel, vetas (`ORES`), flora, oficios, ingredientes, recetas, piezas de equipo y stats de piedras.
   - El bloque entre `# >>> CATÁLOGO DE GEMAS` y `# <<< CATÁLOGO DE GEMAS` **se genera**: editá `herramientas/catalogo.py` y corré `python herramientas/catalogo.py`. El script también deja `herramientas/gemas.md` con las tablas para la Biblia; borralo después de pasárselo a David.
 - `scripts/menu.gd`: el menú estilo BotW (tecla I/Tab). Pestañas Armas, Equipo, Gemas, Oficio, Materiales y Comida, con el héroe en un SubViewport.
@@ -39,7 +46,7 @@ Proyecto de David Aranda: un MMORPG de acción táctica con skillshots, con hér
 - Guardado: `user://progreso.json` (maestría, rangos, inventario, oficios, cuenta GM).
 
 ## Qué hay hecho en la demo (resumen)
-- **Mundo:** dos ciudades de inicio, **Lumen** (Tanque, Luchador, Soporte) y **Sapientia** (Mago, Tirador, Asesino). Ocho biomas (praderas, bosque, campos, cañadón, desierto, playa, montañas, nieve). Pasto alto para esconderse. Árboles que se talan y vuelven a crecer.
+- **Mundo:** el Imperio de la Luz del plano de David (6,2 × 4,3 km, con costa y mar; Tierras Salvajes y Abismo visibles pero cerrados, con carteles de "Frontera"). Dos ciudades de inicio, **Lumen** (Tanque, Luchador, Soporte; en la costa) y **Sapientia** (Mago, Tirador, Asesino). Biomas del plano: pradera, bosque templado, taiga, tundra, Cañadón, glaciar, desierto y humedal. Pasto alto para esconderse. Árboles que se talan y vuelven a crecer.
 - **Lugares:** santuarios con viaje rápido desde el minimapa, cofres (los de campamento se abren al vaciarlo), posadas, puente, carteles, arcos, pájaros y viajeros.
 - **Monstruos:** cuatro franjas de nivel (animales, humanoides, orcos y goblins, cumbres) con comportamiento estilo BotW: sospecha "?", sigilo, campamentos que duermen y dan la alarma, manadas, huida, gólem dormido, espectro, troll que regenera.
 - **Combate:** apuntado estilo MLBB (mantener la tecla y soltar), maestría por estilo con 21 puntos (H1 8, H2 6, H3 4, definitiva 3) y aceites elementales.

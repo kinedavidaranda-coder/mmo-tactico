@@ -11,13 +11,12 @@ const MAXR = {"s1": 8, "s2": 6, "s3": 4, "ult": 3}
 const SLOTNAME = {"s1": "Habilidad 1", "s2": "Habilidad 2", "s3": "Habilidad 3", "ult": "Definitiva", "passive": "Pasiva"}
 const KEYNAME = {"s1": "1", "s2": "2", "s3": "3", "ult": "4"}
 const XP_MAX = 1000.0
-const B = 470.0                     # límite del mundo (el terreno mide 1 × 1 km)
 const SAFE = Vector2(0, 0)
 const SAFE_R = 52.0                 # la capital Lumen es zona segura
-# ciudades: zonas seguras y puntos de inicio
+# ciudades: zonas seguras y puntos de inicio (en metros desde Lumen, según diseño/imperio/lugares.json)
 const CITIES = {
 	"lumen": {"name": "Lumen", "pos": Vector2(0, 0), "r": 52.0, "spawn": Vector2(0, 6)},
-	"sapientia": {"name": "Sapientia", "pos": Vector2(-235, 40), "r": 46.0, "spawn": Vector2(-235, 58)},
+	"sapientia": {"name": "Sapientia", "pos": Vector2(-2544.8, -354.1), "r": 46.0, "spawn": Vector2(-2544.8, -336.1)},
 }
 const CELL = 2.0                    # tamaño de casillero de la grilla del mundo vivo
 const SAVE_PATH = "user://progreso.json"
@@ -181,6 +180,7 @@ class TreeObj:
 	var alive := true
 	var regrow := 0.0
 	var grow := 1.0
+	var ck := Vector2i.ZERO    # pedazo de contenido al que pertenece
 
 class Puddle:
 	var x := 0.0
@@ -208,11 +208,8 @@ var texts: Array = []
 var cells := {}
 var cell_list: Array = []
 var grass_mm: MultiMesh
-var trees: Array = []
-var tree_mms: Array = []           # un MultiMesh por especie
-var tree_meshes: Array = []
+var tree_meshes: Array = []        # una malla por especie
 var veg_mat: StandardMaterial3D
-var stump_mm: MultiMesh
 var tree_grid := {}
 var falling: Array = []
 var regrowing: Array = []
@@ -318,6 +315,7 @@ var m_lbl: Label
 var chips_lbl: Label
 var toast_lbl: Label
 var toast_t := 0.0
+var frontier_t := 0.0                # para no repetir el aviso de frontera a cada paso
 var btn_pts: Button
 var btn_oil: Button
 var btn_xp: Button
@@ -694,7 +692,7 @@ func build_wild_horses() -> void:
 		tries += 1
 		var x := r.randf_range(-200, 300)
 		var z := r.randf_range(-60, 320)
-		if not Terrain.biome_at(x, z) in ["pradera", "campos"] or not site_ok(x, z, 3.0):
+		if not Terrain.biome_at(x, z) == "pradera" or not site_ok(x, z, 3.0):
 			continue
 		var c: Array = cols[made % cols.size()]
 		var nd := make_horse(c[0])
@@ -996,7 +994,7 @@ func build_environment() -> void:
 	e.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	e.fog_enabled = true
 	e.fog_light_color = Color("#e6dccb")
-	e.fog_density = 0.0022
+	e.fog_density = 0.0009               # el reino es grande: que se vean las montañas a lo lejos
 	e.fog_sky_affect = 0.3
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	e.tonemap_exposure = 0.9
@@ -1015,7 +1013,8 @@ func build_environment() -> void:
 	add_child(sun)
 	camera = Camera3D.new()
 	camera.fov = 50
-	camera.far = 900
+	camera.near = 0.25
+	camera.far = 2400
 	add_child(camera)
 	line_mesh = BoxMesh.new()
 	line_mesh.size = Vector3(1, 0.02, 1)
@@ -1029,12 +1028,13 @@ func build_world() -> void:
 	var tmat := ShaderMaterial.new()
 	tmat.shader = load("res://shaders/terreno.gdshader")
 	tmat.set_shader_parameter("detail", make_noise_tex(3, 0.05))
-	terrain.build_mesh(world, tmat)
-	# agua (río y lago)
+	terrain.setup_render(world, tmat)
+	# agua: el mar rodea al reino (y llena los charcos del humedal)
 	var water := MeshInstance3D.new()
 	var wp := PlaneMesh.new()
-	wp.size = Vector2(Terrain.SIZE, Terrain.SIZE)
+	wp.size = Vector2(Terrain.SIZE_X + 6000.0, Terrain.SIZE_Z + 6000.0)
 	water.mesh = wp
+	water.position = Vector3(Terrain.X0 + Terrain.SIZE_X / 2.0, 0.0, Terrain.Z0 + Terrain.SIZE_Z / 2.0)
 	var wm := ShaderMaterial.new()
 	wm.shader = load("res://shaders/agua.gdshader")
 	wm.set_shader_parameter("ripples", make_noise_tex(9, 0.03))
@@ -1046,11 +1046,11 @@ func build_world() -> void:
 	build_sapientia()
 	plan_camps()
 	build_structures()
-	build_vegetation()
-	build_ores()
-	build_flora()
 	build_points_of_interest()
 	build_wild_horses()
+	# árboles, rocas, flora, vetas y pasto: se generan por pedazos cerca de la cámara
+	init_content()
+	stream_world(0.0, 0.0, true)
 	# minimapa
 	minimap_tex = ImageTexture.create_from_image(terrain.minimap_image(256))
 	# línea de apuntado hacia el cursor
@@ -1186,14 +1186,16 @@ func dash_end(sx: float, sz: float, ex: float, ez: float) -> Vector2:
 		p = Vector2(ex, ez)
 		while blocked(p.x, p.y) and p.distance_to(Vector2(sx, sz)) > 0.3:
 			p -= dir * 0.5
-	return Vector2(clamp(p.x, -B, B), clamp(p.y, -B, B))
+	if terrain.is_foreign(p.x, p.y):
+		p = Vector2(sx, sz)                      # la frontera está cerrada
+	return Vector2(clamp(p.x, Terrain.MIN_X, Terrain.MAX_X), clamp(p.y, Terrain.MIN_Z, Terrain.MAX_Z))
 
 # ----------------------------------------------------------------- construcciones dispersas
 func ok_site(x: float, z: float, r: float) -> bool:
 	var p := Vector2(x, z)
 	if in_city(x, z, 20.0) or terrain.road_dist(p) < r + 4.0 or terrain.river_dist(p) < r + 10.0:
 		return false
-	if p.distance_to(Terrain.LAKE) < Terrain.LAKE_R + r + 15.0:
+	if terrain.is_foreign(x, z):
 		return false
 	if terrain.height(x, z) < 1.5 or terrain.height(x, z) > 30.0 or blocked(x, z, r):
 		return false
@@ -1223,6 +1225,8 @@ func build_structures() -> void:
 	for spot in [Vector2(-50, -150), Vector2(150, -45), Vector2(-160, 35), Vector2(28, 190), Vector2(-115, -300), Vector2(330, -75)]:
 		var x: float = spot.x + 9.0
 		var z: float = spot.y + 6.0
+		if terrain.height(x, z) < 1.0:
+			continue                              # quedó en el mar (se reubica con los caminos, parte 2)
 		var y := H(x, z)
 		cyl(2.2, 2.6, 11.0, stone, Vector3(x, y + 5.5, z), world, 8)
 		cyl(0.01, 3.2, 3.5, roof, Vector3(x, y + 12.7, z), world, 8)
@@ -1318,6 +1322,8 @@ const CAMP_PLAN = [
 func site_ok(x: float, z: float, r: float) -> bool:
 	if in_city(x, z, 25.0) or terrain.road_dist(Vector2(x, z)) < 6.0 or terrain.river_dist(Vector2(x, z)) < 9.0:
 		return false
+	if not terrain.in_bounds(x, z) or terrain.is_foreign(x, z):
+		return false
 	if terrain.height(x, z) < 1.5 or blocked(x, z, r):
 		return false
 	for dd in [Vector2(r, 0), Vector2(-r, 0), Vector2(0, r), Vector2(0, -r)]:
@@ -1353,6 +1359,8 @@ func plan_camps() -> void:
 					ok = true
 					break
 			ring += 1
+		if not ok:
+			continue          # el lugar quedó en el mar con el mapa nuevo (los campamentos del plano llegan en la parte 5)
 		camps.append({"tier": c[0], "lvl": [c[1], c[2]], "pos": found, "roster": c[5]})
 
 func zone_at(x: float, z: float) -> Dictionary:
@@ -1362,17 +1370,8 @@ func zone_at(x: float, z: float) -> Dictionary:
 			if Vector2(x, z).distance_to(CITIES[k].pos) < CITIES[k].r:
 				best = CITIES[k].name
 		return {"name": best, "tier": -1}
-	var bn: String = Terrain.BIOME_NAMES[Terrain.biome_at(x, z)]
-	if z < -290.0:
-		return {"name": bn, "tier": 3}
-	var dl := Vector2(x, z).distance_to(CITIES.lumen.pos)
-	var ds := Vector2(x, z).distance_to(CITIES.sapientia.pos)
-	var d: float = min(dl, ds)
-	if d < 170.0:
-		return {"name": bn, "tier": 0}
-	if d < 300.0:
-		return {"name": bn, "tier": 1}
-	return {"name": bn, "tier": 2}
+	# bioma y franja salen del plano (niveles.png); la franja 61–75 se suma en la parte 5
+	return {"name": terrain.biome_name(x, z), "tier": terrain.zone_tier(x, z)}
 
 # cercos: "rustico" (postes y travesaños, como de granja), "empalizada" (troncos en punta)
 # y "orca" (empalizada oscura). Bloquean el paso, pero los dashes los atraviesan.
@@ -1676,19 +1675,19 @@ func append_mesh(st: SurfaceTool, m: PrimitiveMesh, xf: Transform3D, c: Color) -
 
 func pick_species(x: float, z: float, r: RandomNumberGenerator) -> int:
 	var q := r.randf()
-	if z < -150.0:
-		return 0 if q < 0.7 else 2
-	if x > 150.0:
-		return 0 if q < 0.45 else (1 if q < 0.8 else 3)
-	if z > 150.0:
-		return 1 if q < 0.6 else 3
+	var b: int = terrain.braw(x, z)
+	if b == Terrain.TAIGA or b == Terrain.SALVAJES:
+		return 0 if q < 0.8 else 2                  # taiga: pinos y algún abedul
+	if b == Terrain.BOSQUE:
+		return 1 if q < 0.5 else (3 if q < 0.8 else (2 if q < 0.92 else 0))
 	return 1 if q < 0.5 else (2 if q < 0.75 else (3 if q < 0.9 else 0))
 
 func tree_xform(t: TreeObj) -> Transform3D:
 	var s2: float = t.sc * t.grow
 	return Transform3D(Basis(Vector3.UP, t.rot).scaled(Vector3.ONE * max(0.001, s2)), Vector3(t.x, terrain.height(t.x, t.z) - 0.1, t.z))
 
-func add_tree(x: float, z: float, sp: int, size: int, sc: float, rot: float) -> void:
+# cd: datos del pedazo de contenido al que pertenece el árbol
+func add_tree(cd: Dictionary, x: float, z: float, sp: int, size: int, sc: float, rot: float) -> void:
 	var t := TreeObj.new()
 	t.x = x
 	t.z = z
@@ -1698,8 +1697,11 @@ func add_tree(x: float, z: float, sp: int, size: int, sc: float, rot: float) -> 
 	t.rot = rot
 	t.max_hp = TREE_HP[size] * (0.7 + sc * 0.3)
 	t.hp = t.max_hp
-	t.id = trees.size()
-	trees.append(t)
+	t.ck = cd.key
+	t.id = cd.trees.size()
+	t.idx = cd.counts[sp]
+	cd.counts[sp] += 1
+	cd.trees.append(t)
 	var k := Vector2i(int(floor(x / 16.0)), int(floor(z / 16.0)))
 	if not tree_grid.has(k):
 		tree_grid[k] = []
@@ -1707,76 +1709,16 @@ func add_tree(x: float, z: float, sp: int, size: int, sc: float, rot: float) -> 
 	if size == 2:
 		add_collider(Vector2(x, z), Vector2(0.3, 0.3) * sc, 0.0)    # los grandes bloquean el paso
 
-func build_vegetation() -> void:
-	var r := RandomNumberGenerator.new()
-	r.seed = 4242
-	var rocks := []
-	# árboles antiguos gigantes: puntos de referencia del mapa
-	for g in [[Vector2(-150, -55), 1], [Vector2(215, -5), 3], [Vector2(70, 300), 1], [Vector2(-330, -200), 0]]:
-		add_tree(g[0].x, g[0].y, g[1], 2, 4.6, r.randf() * TAU)
-	var step := 6.0
-	var x := -Terrain.HALF + 10.0
-	while x < Terrain.HALF - 10.0:
-		var z := -Terrain.HALF + 10.0
-		while z < Terrain.HALF - 10.0:
-			var px := x + r.randf_range(-2.5, 2.5)
-			var pz := z + r.randf_range(-2.5, 2.5)
-			var dens: float = 0.0 if blocked(px, pz, 2.5) else terrain.tree_density(px, pz)
-			if r.randf() < dens:
-				var q := r.randf()
-				var size := 0 if q < 0.4 else (1 if q < 0.92 or dens < 0.25 else 2)
-				var sc: float = [r.randf_range(0.45, 0.7), r.randf_range(0.85, 1.3), r.randf_range(1.9, 2.6)][size]
-				add_tree(px, pz, pick_species(px, pz, r), size, sc, r.randf() * TAU)
-			elif r.randf() < 0.012 and terrain.height(px, pz) > 1.0 and terrain.road_dist(Vector2(px, pz)) > 6.0 and not in_city(px, pz, 10.0):
-				var sc := r.randf_range(0.5, 1.8) * (2.0 if px < -250.0 else 1.0)
-				rocks.append(Transform3D(Basis(Vector3(r.randf(), 1, r.randf()).normalized(), r.randf() * TAU).scaled(Vector3(sc, sc * 0.7, sc)), Vector3(px, terrain.height(px, pz), pz)))
-			z += step
-		x += step
-	veg_mat = StandardMaterial3D.new()
-	veg_mat.vertex_color_use_as_albedo = true
-	veg_mat.roughness = 0.9
-	var counts := [0, 0, 0, 0]
-	for t in trees:
-		t.idx = counts[t.sp]
-		counts[t.sp] += 1
-	for k in SPECIES.size():
-		tree_meshes.append(tree_mesh(SPECIES[k]))
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = tree_meshes[k]
-		mm.instance_count = counts[k]
-		tree_mms.append(mm)
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		mi.material_override = veg_mat
-		world.add_child(mi)
-	for t in trees:
-		tree_mms[t.sp].set_instance_transform(t.idx, tree_xform(t))
-	# tocones (aparecen cuando un árbol cae)
-	var stump := CylinderMesh.new()
-	stump.top_radius = 0.28
-	stump.bottom_radius = 0.36
-	stump.height = 0.5
-	stump.radial_segments = 7
-	stump_mm = MultiMesh.new()
-	stump_mm.transform_format = MultiMesh.TRANSFORM_3D
-	stump_mm.mesh = stump
-	stump_mm.instance_count = trees.size()
-	for t in trees:
-		stump_mm.set_instance_transform(t.id, Transform3D(Basis().scaled(Vector3.ONE * 0.001), Vector3(t.x, -50, t.z)))
-	var smi := MultiMeshInstance3D.new()
-	smi.multimesh = stump_mm
-	smi.material_override = mat(Color("#8a6440"))
-	world.add_child(smi)
-	var rock := SphereMesh.new()
-	rock.radius = 1.0
-	rock.height = 1.6
-	rock.radial_segments = 6
-	rock.rings = 3
-	add_multimesh(rock, rocks, mat(Color("#8d8a84")))
-	build_ground_cover()
+# actualiza cómo se ve un árbol (en pie, creciendo o tocón), si su pedazo está dibujado
+func tree_refresh(t: TreeObj) -> void:
+	var v = content_vis.get(t.ck)
+	if v == null:
+		return
+	var hid := Transform3D(Basis().scaled(Vector3.ONE * 0.001), Vector3(t.x, -50, t.z))
+	v.trees[t.sp].set_instance_transform(t.idx, tree_xform(t) if t.alive else hid)
+	v.stump.set_instance_transform(t.id, hid if t.alive else Transform3D(Basis().scaled(Vector3.ONE * t.sc), Vector3(t.x, terrain.height(t.x, t.z) + 0.1, t.z)))
 
-func add_multimesh(mesh: Mesh, xforms: Array, m: Material) -> MultiMeshInstance3D:
+func add_multimesh(mesh: Mesh, xforms: Array, m: Material, parent: Node3D) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = mesh
@@ -1786,7 +1728,7 @@ func add_multimesh(mesh: Mesh, xforms: Array, m: Material) -> MultiMeshInstance3
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
 	mi.material_override = m
-	world.add_child(mi)
+	parent.add_child(mi)
 	return mi
 
 # ----------------------------------------------------------------- pasto bajo y flores (solo se dibujan cerca)
@@ -1827,62 +1769,53 @@ func flower_mesh() -> ArrayMesh:
 	st.generate_normals()
 	return st.commit()
 
-func build_ground_cover() -> void:
+# un cuadro de 64 m de pasto bajo y flores (siempre igual: la semilla sale del cuadro)
+func build_cover(k: Vector2i) -> Node3D:
+	var root := Node3D.new()
+	world.add_child(root)
 	var r := RandomNumberGenerator.new()
-	r.seed = 909
-	var blades := blades_mesh(6, 0.25, 0.55, 0.35)
-	var flowers := flower_mesh()
-	var cover_mat := StandardMaterial3D.new()
-	cover_mat.vertex_color_use_as_albedo = true
-	cover_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	cover_mat.roughness = 0.95
+	r.seed = hash(k) + 909
 	var petals = [Color("#ffffff"), Color("#ffe066"), Color("#c792ea"), Color("#7fb7ff"), Color("#ff8fa3")]
-	var CH := 64.0
-	var n_side := int(Terrain.SIZE / CH)
-	for cj in n_side:
-		for ci in n_side:
-			var gx := []
-			var gc := []
-			var fx := []
-			var fc := []
-			for k in 900:
-				var x := -Terrain.HALF + ci * CH + r.randf() * CH
-				var z := -Terrain.HALF + cj * CH + r.randf() * CH
-				var h: float = terrain.height(x, z)
-				if h < 0.9 or h > 40.0:
-					continue
-				var p := Vector2(x, z)
-				if terrain.road_dist(p) < 3.5 or in_city(x, z, 2.0) or blocked(x, z, 0.4):
-					continue
-				var i := int((x + Terrain.HALF) / Terrain.RES)
-				var j := int((z + Terrain.HALF) / Terrain.RES)
-				if terrain.slope_at(i, j) > 0.6:
-					continue
-				var base: Color = terrain.colors[j * Terrain.N + i]
-				gx.append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * r.randf_range(0.7, 1.4)), Vector3(x, h - 0.03, z)))
-				gc.append(base.lightened(0.08))
-				# flores en los prados (no en el cañadón ni en el bosque cerrado)
-				if k % 14 == 0 and x > -200.0 and r.randf() < 0.6:
-					var fx2 := x + r.randf_range(-0.6, 0.6)
-					fx.append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * r.randf_range(0.8, 1.3)), Vector3(fx2, terrain.height(fx2, z), z)))
-					fc.append(petals[r.randi() % petals.size()])
-			for spec in [[blades, gx, gc], [flowers, fx, fc]]:
-				if spec[1].is_empty():
-					continue
-				var mm := MultiMesh.new()
-				mm.transform_format = MultiMesh.TRANSFORM_3D
-				mm.use_colors = true
-				mm.mesh = spec[0]
-				mm.instance_count = spec[1].size()
-				for q in spec[1].size():
-					mm.set_instance_transform(q, spec[1][q])
-					mm.set_instance_color(q, spec[2][q])
-				var mi := MultiMeshInstance3D.new()
-				mi.multimesh = mm
-				mi.material_override = cover_mat
-				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				mi.visibility_range_end = 110.0
-				world.add_child(mi)
+	var gx := []
+	var gc := []
+	var fx := []
+	var fc := []
+	for n in 800:
+		var x := (k.x + r.randf()) * COVER_CH
+		var z := (k.y + r.randf()) * COVER_CH
+		var h: float = terrain.height(x, z)
+		if h < 0.9 or h > 70.0:
+			continue
+		var bi: String = Terrain.biome_at(x, z)
+		if not bi in ["pradera", "bosque", "montana", "playa"]:
+			continue
+		if terrain.road_dist(Vector2(x, z)) < 3.5 or in_city(x, z, 2.0) or blocked(x, z, 0.4) or terrain.slope(x, z) > 0.6:
+			continue
+		gx.append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * r.randf_range(0.7, 1.4)), Vector3(x, h - 0.03, z)))
+		gc.append(terrain.color_at(x, z).lightened(0.08))
+		# flores en los prados y claros del bosque
+		if n % 14 == 0 and (bi == "pradera" or bi == "bosque") and r.randf() < 0.6:
+			var fx2 := x + r.randf_range(-0.6, 0.6)
+			fx.append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * r.randf_range(0.8, 1.3)), Vector3(fx2, terrain.height(fx2, z), z)))
+			fc.append(petals[r.randi() % petals.size()])
+	for spec in [[cover_blades, gx, gc], [cover_flowers, fx, fc]]:
+		if spec[1].is_empty():
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = spec[0]
+		mm.instance_count = spec[1].size()
+		for q in spec[1].size():
+			mm.set_instance_transform(q, spec[1][q])
+			mm.set_instance_color(q, spec[2][q])
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.material_override = cover_mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_end = 110.0
+		root.add_child(mi)
+	return root
 
 # ----------------------------------------------------------------- árboles que se rompen según tu poder
 func damage_trees(x: float, z: float, r: float, dmg: float, once = null, blast := false) -> void:
@@ -1916,8 +1849,7 @@ func fell_tree(t: TreeObj, fx: float, fz: float) -> void:
 	t.regrow = 120.0 if t.size == 0 else 300.0     # chicos: 2 min, medianos: 5 min
 	regrowing.append(t)
 	var xf := tree_xform(t)
-	tree_mms[t.sp].set_instance_transform(t.idx, Transform3D(Basis().scaled(Vector3.ONE * 0.001), Vector3(t.x, -50, t.z)))
-	stump_mm.set_instance_transform(t.id, Transform3D(Basis().scaled(Vector3.ONE * t.sc), Vector3(t.x, terrain.height(t.x, t.z) + 0.1, t.z)))
+	tree_refresh(t)
 	var node := MeshInstance3D.new()
 	node.mesh = tree_meshes[t.sp]
 	node.material_override = veg_mat
@@ -2053,6 +1985,8 @@ func build_points_of_interest() -> void:
 		var q: Vector2 = sg[0]
 		var off := Vector2(4.0, 4.0)
 		q = free_spot(q + off, 0.8)
+		if terrain.height(q.x, q.y) < 0.8:
+			continue
 		var y := H(q.x, q.y)
 		cyl(0.12, 0.14, 2.6, Color("#5b3a1e"), Vector3(q.x, y + 1.3, q.y), world, 6)
 		var board := box(Vector3(2.6, 0.5, 0.1), Color("#a07a4e"), Vector3(q.x, y + 2.3, q.y), world)
@@ -2085,7 +2019,7 @@ func build_points_of_interest() -> void:
 		var moss := box(Vector3(11.0, 0.4, 2.7), Color("#6f8f48"), Vector3(q.x, H(q.x, q.y) + hh + 1.45, q.y), world)
 		moss.rotation.y = a
 	# fogatas de viajeros con troncos para sentarse y una olla
-	for i in 6:
+	for i in (6 if not Terrain.ROADS.is_empty() else 0):
 		var road: Array = Terrain.ROADS[i % Terrain.ROADS.size()]
 		var base: Vector2 = road[min(road.size() - 1, 1 + i / 4)].lerp(road[min(road.size() - 1, 2 + i / 4)], 0.5)
 		var q: Vector2 = find_site(base + Vector2(9, -7), 3.0)
@@ -2137,7 +2071,7 @@ func build_points_of_interest() -> void:
 		flocks.append({"node": fl, "spd": r.randf_range(0.25, 0.5) * (1.0 if r.randf() < 0.5 else -1.0)})
 	# viajeros que van y vienen por los caminos
 	var who = [["Mercader ambulante", Color("#8a5a3a")], ["Peregrina", Color("#d9d2bf")], ["Cartógrafo", Color("#3d5f9e")], ["Cazadora", Color("#4f6b3a")]]
-	for i in who.size():
+	for i in (who.size() if not Terrain.ROADS.is_empty() else 0):
 		var road: Array = Terrain.ROADS[i % Terrain.ROADS.size()]
 		var nd := Node3D.new()
 		world.add_child(nd)
@@ -2252,10 +2186,7 @@ func update_world_life(dt: float) -> void:
 
 # viaje rápido: clic en un santuario descubierto (o una ciudad) del minimapa
 func try_fast_travel(pos: Vector2) -> bool:
-	var vw := get_viewport().get_visible_rect().size.x
-	var sz := 190.0
-	var o := Vector2(vw - sz - 12, 52)
-	if not Rect2(o, Vector2(sz, sz)).has_point(pos):
+	if not mini_rect().has_point(pos):
 		return false
 	var targets := []
 	for sh in shrines:
@@ -2264,8 +2195,9 @@ func try_fast_travel(pos: Vector2) -> bool:
 	for k in CITIES:
 		targets.append([CITIES[k].name, CITIES[k].spawn])
 	for t in targets:
-		var mp: Vector2 = o + Vector2((t[1].x + Terrain.HALF) / Terrain.SIZE, (t[1].y + Terrain.HALF) / Terrain.SIZE) * sz
+		var mp: Vector2 = to_mini(t[1].x, t[1].y)
 		if mp.distance_to(pos) < 8.0:
+			stream_world(t[1].x, t[1].y, true)       # que el lugar esté armado antes de llegar
 			var q: Vector2 = free_spot(t[1] + Vector2(0, 4), 1.0)
 			P.x = q.x
 			P.z = q.y
@@ -2278,8 +2210,8 @@ func try_fast_travel(pos: Vector2) -> bool:
 	return true
 
 # ----------------------------------------------------------------- flora recolectable y decoración por bioma
-var flora_parts := {}        # especie -> [[MultiMesh, Transform3D local], ...]
-var flora: Array = []        # {sp, x, z, idx, base: Transform3D, taken, regrow}
+var flora_shapes := {}       # especie -> partes de malla
+var flora_taken: Array = []  # flora juntada que espera para volver a crecer
 var flora_grid := {}
 
 func part(mesh: Mesh, c: Color, xf: Transform3D, glow := false) -> Array:
@@ -2370,7 +2302,7 @@ func flora_shape(sp: String) -> Array:
 				part(pmesh_box(Vector3(0.12, 0.55, 0.04)), Color("#2f6b4a"), T(Vector3(-0.08, 0.27, 0.06), Vector3(0, 2.0, 0.2)))]
 	return []
 
-func make_parts_mm(shape: Array, count: int) -> Array:
+func make_parts_mm(shape: Array, count: int, parent: Node3D, vis_end := 120.0) -> Array:
 	var out := []
 	for pt in shape:
 		var mm := MultiMesh.new()
@@ -2385,14 +2317,19 @@ func make_parts_mm(shape: Array, count: int) -> Array:
 			m.emission = pt[1]
 			m.emission_energy_multiplier = 0.9
 		mi.material_override = m
-		mi.visibility_range_end = 120.0
+		mi.visibility_range_end = vis_end
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		world.add_child(mi)
+		parent.add_child(mi)
 		out.append([mm, pt[2]])
 	return out
 
-func set_flora_xf(f: Dictionary, base: Transform3D) -> void:
-	for pp in flora_parts[f.sp]:
+# actualiza cómo se ve una planta (o la esconde si la juntaron), si su pedazo está dibujado
+func flora_refresh(f: Dictionary) -> void:
+	var v = content_vis.get(f.ck)
+	if v == null or not v.flora.has(f.sp):
+		return
+	var base: Transform3D = Transform3D(Basis().scaled(Vector3.ONE * 0.001), Vector3(f.x, -50, f.z)) if f.taken else f.base
+	for pp in v.flora[f.sp]:
 		pp[0].set_instance_transform(f.idx, base * pp[1])
 
 func flora_spot_ok(sp: String, x: float, z: float) -> bool:
@@ -2406,39 +2343,19 @@ func flora_spot_ok(sp: String, x: float, z: float) -> bool:
 		return false
 	return true
 
-func build_flora() -> void:
-	var r := RandomNumberGenerator.new()
-	r.seed = 6060
-	for sp in Data.FLORA:
-		var want: int = int(Data.FLORA[sp].n * 2.5)
-		var pts := []
-		var tries := 0
-		while pts.size() < want and tries < want * 60:
-			tries += 1
-			var cx := r.randf_range(-490.0, 490.0)
-			var cz := r.randf_range(-490.0, 490.0)
-			if not flora_spot_ok(sp, cx, cz):
-				continue
-			# en matas, como en BotW: varias juntas
-			for k in r.randi_range(3, 6):
-				var q := Vector2(cx, cz) + Vector2(r.randf_range(-3.5, 3.5), r.randf_range(-3.5, 3.5))
-				if flora_spot_ok(sp, q.x, q.y):
-					pts.append(q)
-		flora_parts[sp] = make_parts_mm(flora_shape(sp), pts.size())
-		for i in pts.size():
-			var q: Vector2 = pts[i]
-			var base := Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * r.randf_range(1.2, 1.6)), Vector3(q.x, H(q.x, q.y) - 0.03, q.y))
-			var f := {"sp": sp, "x": q.x, "z": q.y, "idx": i, "base": base, "taken": false, "regrow": 0.0}
-			set_flora_xf(f, base)
-			flora.append(f)
-			var k := Vector2i(int(floor(q.x / 8.0)), int(floor(q.y / 8.0)))
-			if not flora_grid.has(k):
-				flora_grid[k] = []
-			flora_grid[k].append(f)
-	build_biome_decor(r)
+func add_flora(cd: Dictionary, sp: String, q: Vector2, r: RandomNumberGenerator) -> void:
+	var base := Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * r.randf_range(1.2, 1.6)), Vector3(q.x, H(q.x, q.y) - 0.03, q.y))
+	var idx: int = cd.fcounts.get(sp, 0)
+	cd.fcounts[sp] = idx + 1
+	var f := {"sp": sp, "x": q.x, "z": q.y, "idx": idx, "base": base, "taken": false, "regrow": 0.0, "ck": cd.key}
+	cd.flora.append(f)
+	var k := Vector2i(int(floor(q.x / 8.0)), int(floor(q.y / 8.0)))
+	if not flora_grid.has(k):
+		flora_grid[k] = []
+	flora_grid[k].append(f)
 
-# decoración que no se recolecta: cactus en el desierto, palmeras en la playa, rocas de nieve
-func build_biome_decor(r: RandomNumberGenerator) -> void:
+# decoración que no se recolecta: cactus en el desierto y el Cañadón, palmeras en la orilla, juncos en el humedal
+func decor_shapes() -> Array:
 	var cactus := [part(pmesh_cyl(0.45, 0.5, 3.2, 8), Color("#4f8a4a"), T(Vector3(0, 1.6, 0))),
 		part(pmesh_cyl(0.3, 0.3, 1.4, 8), Color("#4f8a4a"), T(Vector3(0.75, 2.0, 0))),
 		part(pmesh_cyl(0.3, 0.3, 0.9, 8), Color("#4f8a4a"), T(Vector3(0.45, 1.45, 0), Vector3(0, 0, 1.57))),
@@ -2448,26 +2365,12 @@ func build_biome_decor(r: RandomNumberGenerator) -> void:
 	for k in 7:
 		var a := TAU * k / 7.0
 		palm.append(part(pmesh_box(Vector3(3.2, 0.08, 0.7)), Color("#4f9a45"), T(Vector3(1.2 + cos(a) * 1.5, 6.3, sin(a) * 1.5), Vector3(0, -a, -0.35))))
-	var sets = [[cactus, 140, ["desierto", "canadon"]], [palm, 45, ["playa"]]]
-	for st in sets:
-		var pts := []
-		var tries := 0
-		while pts.size() < int(st[1]) and tries < 20000:
-			tries += 1
-			var x := r.randf_range(-490.0, 490.0)
-			var z := r.randf_range(-490.0, 490.0)
-			if not Terrain.biome_at(x, z) in st[2]:
-				continue
-			if terrain.height(x, z) < 1.2 or in_city(x, z, 8.0) or terrain.road_dist(Vector2(x, z)) < 4.0 or blocked(x, z, 1.5):
-				continue
-			pts.append(Vector2(x, z))
-		var parts := make_parts_mm(st[0], pts.size())
-		for i in pts.size():
-			var q: Vector2 = pts[i]
-			var base := Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * r.randf_range(0.8, 1.3)), Vector3(q.x, H(q.x, q.y) - 0.1, q.y))
-			for pp in parts:
-				pp[0].set_instance_transform(i, base * pp[1])
-			add_collider(q, Vector2(0.6, 0.6), 0.0)
+	var reeds := []
+	for k in 6:
+		var a := TAU * k / 6.0
+		reeds.append(part(pmesh_cyl(0.03, 0.05, 1.8, 4), Color("#7a8f4a"), T(Vector3(cos(a) * 0.35, 0.9, sin(a) * 0.35), Vector3(cos(a) * 0.12, 0, sin(a) * 0.12))))
+	reeds.append(part(pmesh_cyl(0.07, 0.07, 0.35, 6), Color("#6b4a2e"), T(Vector3(0.35, 1.75, 0))))
+	return [cactus, palm, reeds]
 
 func update_flora(dt: float) -> void:
 	var k0 := Vector2i(int(floor(P.x / 8.0)), int(floor(P.z / 8.0)))
@@ -2481,16 +2384,18 @@ func update_flora(dt: float) -> void:
 					continue
 				f.taken = true
 				f.regrow = 180.0                    # vuelve a crecer a los 3 minutos
-				set_flora_xf(f, Transform3D(Basis().scaled(Vector3.ONE * 0.001), Vector3(f.x, -50, f.z)))
+				flora_taken.append(f)
+				flora_refresh(f)
 				var nm: String = Data.FLORA[f.sp].name
 				ingredients[nm] = int(ingredients.get(nm, 0)) + 1
 				add_text(Vector3(f.x, 1.6, f.z), "+1 %s (%s)" % [nm, Data.FLORA[f.sp].use], Color("#7ee787"), 13)
-	for f in flora:
-		if f.taken:
-			f.regrow -= dt
-			if f.regrow <= 0 and d2(P.x, P.z, f.x, f.z) > 4.0:
-				f.taken = false
-				set_flora_xf(f, f.base)
+	for i in range(flora_taken.size() - 1, -1, -1):
+		var f: Dictionary = flora_taken[i]
+		f.regrow -= dt
+		if f.regrow <= 0 and d2(P.x, P.z, f.x, f.z) > 4.0:
+			f.taken = false
+			flora_refresh(f)
+			flora_taken.remove_at(i)
 
 # ----------------------------------------------------------------- vetas de mineral
 # cada bioma tiene sus vetas; el Imperio no tiene todos los minerales (los otros vienen de la frontera o del comercio)
@@ -2499,7 +2404,7 @@ func ore_region_ok(kind: String, x: float, z: float) -> bool:
 	var t: int = zone_at(x, z).tier
 	match kind:
 		"piedra":
-			return bi in ["pradera", "campos", "canadon"]
+			return bi in ["pradera", "canadon"]
 		"cobre":
 			return bi in ["bosque", "pradera"]
 		"hierro":
@@ -2509,7 +2414,7 @@ func ore_region_ok(kind: String, x: float, z: float) -> bool:
 		"sal":
 			return bi == "playa" or bi == "desierto"
 		"cuarzo":
-			return bi in ["pradera", "montana", "campos"]
+			return bi in ["pradera", "montana"]
 		"luminita":
 			return bi == "montana"
 		"plata":
@@ -2519,41 +2424,71 @@ func ore_region_ok(kind: String, x: float, z: float) -> bool:
 		"mithril":
 			return bi == "nieve" and t == 3
 		"frontera":
-			return abs(x) > 420.0 or abs(z) > 420.0
+			return terrain.near_foreign(x, z, 150.0)
 	return true
 
-func build_ores() -> void:
-	var r := RandomNumberGenerator.new()
-	r.seed = 4242
-	var plan = [["piedra", 45], ["cobre", 28], ["hierro", 25], ["azufre", 24], ["sal", 18], ["cuarzo", 30], ["luminita", 20],
-		["plata", 22], ["hielo", 18], ["mithril", 14], ["frontera", 10]]
-	for pl in plan:
-		var made := 0
-		var tries := 0
-		while made < int(pl[1]) and tries < 5000:
-			tries += 1
-			var x := r.randf_range(-480.0, 480.0)
-			var z := r.randf_range(-480.0, 480.0)
-			if not ore_region_ok(pl[0], x, z):
-				continue
-			if in_city(x, z, 15.0) or terrain.road_dist(Vector2(x, z)) < 4.0 or terrain.river_dist(Vector2(x, z)) < 5.0:
-				continue
-			var h: float = terrain.height(x, z)
-			if h < 1.5 or blocked(x, z, 2.5):
-				continue
-			if abs(terrain.height(x + 2, z) - terrain.height(x - 2, z)) + abs(terrain.height(x, z + 2) - terrain.height(x, z - 2)) > 3.5:
-				continue
-			add_ore(pl[0], x, z, r)
-			made += 1
+# cuántas vetas de cada mineral (en proporción) al elegir qué sale en un lugar
+const ORE_PLAN = [["piedra", 45], ["cobre", 28], ["hierro", 25], ["azufre", 24], ["sal", 18], ["cuarzo", 30], ["luminita", 20],
+	["plata", 22], ["hielo", 18], ["mithril", 14], ["frontera", 10]]
 
-func add_ore(kind: String, x: float, z: float, r: RandomNumberGenerator) -> void:
+# prueba poner una veta en q: elige un mineral que corresponda a ese lugar
+func try_ore(cd: Dictionary, q: Vector2, r: RandomNumberGenerator) -> void:
+	var kinds := []
+	var tot := 0.0
+	for pl in ORE_PLAN:
+		if ore_region_ok(pl[0], q.x, q.y):
+			kinds.append(pl)
+			tot += float(pl[1])
+	if kinds.is_empty():
+		return
+	var pick := r.randf() * tot
+	var kind: String = kinds[-1][0]
+	for pl in kinds:
+		pick -= float(pl[1])
+		if pick <= 0.0:
+			kind = pl[0]
+			break
+	var x := q.x
+	var z := q.y
+	if in_city(x, z, 15.0) or terrain.road_dist(q) < 4.0 or terrain.river_dist(q) < 5.0 or terrain.is_foreign(x, z):
+		return
+	if terrain.height(x, z) < 1.5 or blocked(x, z, 2.5):
+		return
+	if abs(terrain.height(x + 2, z) - terrain.height(x - 2, z)) + abs(terrain.height(x, z + 2) - terrain.height(x, z - 2)) > 3.5:
+		return
+	add_ore(cd, kind, x, z, r)
+
+# la veta existe aunque no se dibuje: su muro de choque y su vida quedan guardados
+func add_ore(cd: Dictionary, kind: String, x: float, z: float, r: RandomNumberGenerator) -> void:
 	var d: Dictionary = Data.ORES[kind]
-	var node := Node3D.new()
-	node.position = Vector3(x, H(x, z), z)
-	node.rotation.y = r.randf() * TAU
-	world.add_child(node)
 	var sc := r.randf_range(1.3, 1.7)
-	node.scale = Vector3.ONE * sc
+	add_collider(Vector2(x, z), Vector2(1.0, 1.0) * sc, 0.0)
+	var o := {"id": ores.size(), "kind": kind, "x": x, "z": z, "hp": d.hp, "max": d.hp, "node": null, "col": last_col, "regrow": 0.0,
+		"sc": sc, "seed": r.randi(), "ck": cd.key}
+	ores.append(o)
+	cd.ores.append(o)
+	var k := Vector2i(int(floor(x / 16.0)), int(floor(z / 16.0)))
+	if not ore_grid.has(k):
+		ore_grid[k] = []
+	ore_grid[k].append(o)
+
+func ores_near(x: float, z: float, r: float) -> Array:
+	var out := []
+	for gx in range(int(floor((x - r) / 16.0)), int(floor((x + r) / 16.0)) + 1):
+		for gz in range(int(floor((z - r) / 16.0)), int(floor((z + r) / 16.0)) + 1):
+			out.append_array(ore_grid.get(Vector2i(gx, gz), []))
+	return out
+
+# dibujo de la veta (siempre igual: usa la semilla guardada)
+func build_ore_node(o: Dictionary, parent: Node3D) -> Node3D:
+	var d: Dictionary = Data.ORES[o.kind]
+	var r := RandomNumberGenerator.new()
+	r.seed = o.seed
+	var node := Node3D.new()
+	node.position = Vector3(o.x, H(o.x, o.z), o.z)
+	node.rotation.y = r.randf() * TAU
+	parent.add_child(node)
+	node.scale = Vector3.ONE * o.sc
 	for k in 3:
 		var rk := box(Vector3(r.randf_range(1.0, 1.6), r.randf_range(0.8, 1.4), r.randf_range(1.0, 1.5)), d.rock.darkened(r.randf() * 0.15),
 			Vector3(r.randf_range(-0.5, 0.5), 0.4, r.randf_range(-0.5, 0.5)), node)
@@ -2569,8 +2504,8 @@ func add_ore(kind: String, x: float, z: float, r: RandomNumberGenerator) -> void
 	for ch in node.get_children():
 		if ch is GeometryInstance3D:
 			ch.visibility_range_end = 140.0
-	add_collider(Vector2(x, z), Vector2(1.0, 1.0) * sc, 0.0)
-	ores.append({"kind": kind, "x": x, "z": z, "hp": d.hp, "max": d.hp, "node": node, "col": last_col, "regrow": 0.0, "sc": sc})
+	node.visible = o.regrow <= 0
+	return node
 
 func damage_ores(x: float, z: float, r: float, dmg: float, once = null, blast := false) -> void:
 	# golpes pesados y explosiones rompen la roca más rápido; la magia, más lento
@@ -2579,15 +2514,16 @@ func damage_ores(x: float, z: float, r: float, dmg: float, once = null, blast :=
 		dmg *= 2.0
 	elif not Data.WTYPES.get(wt, {"phys": true}).phys:
 		dmg *= 0.5
-	for o in ores:
+	for o in ores_near(x, z, r + 3.0):
 		if o.regrow > 0:
 			continue
 		if Vector2(o.x - x, o.z - z).length() > r + 1.2 * o.sc:
 			continue
 		if once != null:
-			if once.has(o.node):
+			var key := "veta:%d" % o.id
+			if once.has(key):
 				continue
-			once[o.node] = true
+			once[key] = true
 		o.hp -= dmg
 		add_text(Vector3(o.x, 2.4, o.z), str(int(dmg)), Color("#c9d1d9"), 13)
 		if o.hp <= 0:
@@ -2596,7 +2532,9 @@ func damage_ores(x: float, z: float, r: float, dmg: float, once = null, blast :=
 func break_ore(o: Dictionary) -> void:
 	var d: Dictionary = Data.ORES[o.kind]
 	o.regrow = 300.0                 # vuelve a aparecer a los 5 minutos
-	o.node.visible = false
+	ores_broken.append(o)
+	if o.node:
+		o.node.visible = false
 	o.col.off = true
 	flash_fx("ring", o.x, o.z, 2.2, Vector2(0, 1), d.gem)
 	var got := []
@@ -2620,18 +2558,21 @@ func break_ore(o: Dictionary) -> void:
 		o["frags"] = o.get("frags", []) + [frag]
 
 func update_ores(dt: float) -> void:
-	for o in ores:
-		if o.regrow > 0:
-			o.regrow -= dt
-			if o.regrow <= 0 and d2(P.x, P.z, o.x, o.z) > 3.0:
-				o.hp = o.max
+	for i in range(ores_broken.size() - 1, -1, -1):
+		var o: Dictionary = ores_broken[i]
+		o.regrow -= dt
+		if o.regrow <= 0 and d2(P.x, P.z, o.x, o.z) > 3.0:
+			o.regrow = 0.0
+			o.hp = o.max
+			if o.node:
 				o.node.visible = true
-				o.col.off = false
-				for f in o.get("frags", []):
-					f.queue_free()
-				o["frags"] = []
-			elif o.regrow <= 0:
-				o.regrow = 1.0           # esperá a que te corras
+			o.col.off = false
+			for f in o.get("frags", []):
+				f.queue_free()
+			o["frags"] = []
+			ores_broken.remove_at(i)
+		elif o.regrow <= 0:
+			o.regrow = 1.0           # esperá a que te corras
 
 func update_trees(dt: float) -> void:
 	for i in range(falling.size() - 1, -1, -1):
@@ -2653,10 +2594,10 @@ func update_trees(dt: float) -> void:
 				t.alive = true
 				t.hp = t.max_hp
 				t.grow = 0.15
-				stump_mm.set_instance_transform(t.id, Transform3D(Basis().scaled(Vector3.ONE * 0.001), Vector3(t.x, -50, t.z)))
+				tree_refresh(t)
 		else:
 			t.grow = min(1.0, t.grow + dt * 0.5)          # vuelve a crecer de a poco
-			tree_mms[t.sp].set_instance_transform(t.idx, tree_xform(t))
+			tree_refresh(t)
 			if t.grow >= 1.0:
 				regrowing.remove_at(i)
 
@@ -2878,6 +2819,7 @@ func make_mob(type: String, x: float, z: float, lvl := 5) -> Mob:
 func spawn_player() -> void:
 	P = Player.new()
 	var city: Dictionary = CITIES[weapon.get("start", "lumen")]
+	stream_world(city.spawn.x, city.spawn.y, true)
 	var sp := free_spot(city.spawn, 1.0)
 	P.x = sp.x
 	P.z = sp.y
@@ -3011,6 +2953,310 @@ func update_hero_anim(dt: float) -> void:
 		hero_cur = target
 	# el paso lateral se gira para que las piernas vayan hacia donde corre
 	hero_model.rotation.y = PI / 2 if target == "strafe" else 0.0
+
+# ================================================================= CONTENIDO POR PEDAZOS
+# El reino mide 6,2 × 4,3 km: no se puede armar entero al arrancar. Árboles, rocas, flora,
+# vetas y decoración se generan por pedazos de 128 m la primera vez que la cámara se acerca
+# (siempre iguales: la semilla sale del pedazo) y se dibujan solo cerca. Lo que talaste,
+# rompiste o juntaste queda guardado aunque te alejes. El pasto bajo va en cuadros de 64 m.
+const CONTENT_SHOW_R := 330.0       # se dibujan los pedazos a menos de esta distancia
+const CONTENT_GEN_R := 450.0        # y se generan un poco antes (así los troncos y vetas ya chocan)
+const COVER_R := 130.0
+const COVER_CH := 64.0
+# árboles antiguos gigantes (puntos de referencia); los que caen al mar no se ponen
+const ANCIENT = [[Vector2(-150, -55), 1], [Vector2(-330, -200), 0], [Vector2(-820, 120), 3], [Vector2(-1350, -420), 0]]
+
+var content := {}                   # Vector2i -> datos del pedazo
+var content_vis := {}               # Vector2i -> lo que se dibuja de ese pedazo
+var cover_vis := {}                 # Vector2i (cuadros de 64 m) -> nodo del pasto bajo
+var content_spot := Vector2i(1 << 30, 0)
+var content_pending := false
+var cover_spot := Vector2i(1 << 30, 0)
+var cover_pending := false
+var ores_broken: Array = []
+var ore_grid := {}
+var decor_parts: Array = []         # [cactus, palmera, juncos]
+var stump_mesh: CylinderMesh
+var stump_mat: StandardMaterial3D
+var rock_mesh: SphereMesh
+var rock_mat: StandardMaterial3D
+var cover_blades: ArrayMesh
+var cover_flowers: ArrayMesh
+var cover_mat: StandardMaterial3D
+
+func init_content() -> void:
+	veg_mat = StandardMaterial3D.new()
+	veg_mat.vertex_color_use_as_albedo = true
+	veg_mat.roughness = 0.9
+	for k in SPECIES.size():
+		tree_meshes.append(tree_mesh(SPECIES[k]))
+	stump_mesh = CylinderMesh.new()
+	stump_mesh.top_radius = 0.28
+	stump_mesh.bottom_radius = 0.36
+	stump_mesh.height = 0.5
+	stump_mesh.radial_segments = 7
+	stump_mat = mat(Color("#8a6440"))
+	rock_mesh = SphereMesh.new()
+	rock_mesh.radius = 1.0
+	rock_mesh.height = 1.6
+	rock_mesh.radial_segments = 6
+	rock_mesh.rings = 3
+	rock_mat = mat(Color("#8d8a84"))
+	for sp in Data.FLORA:
+		flora_shapes[sp] = flora_shape(sp)
+	decor_parts = decor_shapes()
+	cover_blades = blades_mesh(6, 0.25, 0.55, 0.35)
+	cover_flowers = flower_mesh()
+	cover_mat = StandardMaterial3D.new()
+	cover_mat.vertex_color_use_as_albedo = true
+	cover_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	cover_mat.roughness = 0.95
+
+# arma el terreno y el contenido alrededor de (x, z). Sin force reparte el trabajo entre cuadros.
+func stream_world(x: float, z: float, force: bool) -> void:
+	if terrain == null or content_root_missing():
+		return
+	terrain.stream(x, z, 2500, force)
+	stream_content(x, z, force)
+	stream_cover(x, z, force)
+
+func content_root_missing() -> bool:
+	return veg_mat == null
+
+func content_key(x: float, z: float) -> Vector2i:
+	return Vector2i(int(floor((x - Terrain.X0) / Terrain.CHUNK_M)), int(floor((z - Terrain.Z0) / Terrain.CHUNK_M)))
+
+func content_center(k: Vector2i) -> Vector2:
+	return Vector2(Terrain.X0 + (k.x + 0.5) * Terrain.CHUNK_M, Terrain.Z0 + (k.y + 0.5) * Terrain.CHUNK_M)
+
+func stream_content(x: float, z: float, force: bool) -> void:
+	# solo se recalcula si la cámara se movió unos metros o quedó trabajo pendiente
+	var spot := Vector2i(int(floor(x / 16.0)), int(floor(z / 16.0)))
+	if not force and spot == content_spot and not content_pending:
+		return
+	content_spot = spot
+	content_pending = false
+	var t0 := Time.get_ticks_usec()
+	var c := content_key(x, z)
+	var rr := int(ceil(CONTENT_GEN_R / Terrain.CHUNK_M))
+	var todo := []
+	for j in range(c.y - rr, c.y + rr + 1):
+		for i in range(c.x - rr, c.x + rr + 1):
+			if i < 0 or j < 0 or i >= Terrain.NCX or j >= Terrain.NCZ:
+				continue
+			var k := Vector2i(i, j)
+			var d := Vector2(x, z).distance_to(content_center(k))
+			if d < CONTENT_SHOW_R + 64.0 and not content_vis.has(k):
+				todo.append([d, k, true])
+			elif d < CONTENT_GEN_R + 64.0 and not content.has(k):
+				todo.append([d, k, false])
+	todo.sort_custom(func(a, b): return a[0] < b[0])
+	var gens := 0
+	for w in todo:
+		if not force and (Time.get_ticks_usec() - t0 > 3000 or gens >= 1):
+			content_pending = true
+			break                                   # de a un pedazo nuevo por cuadro, para que no se trabe
+		if not content.has(w[1]):
+			gen_content(w[1])
+			gens += 1
+		if w[2]:
+			show_content(w[1])
+	for k in content_vis.keys():
+		if Vector2(x, z).distance_to(content_center(k)) > CONTENT_SHOW_R + 160.0:
+			hide_content(k)
+
+func stream_cover(x: float, z: float, force: bool) -> void:
+	var spot := Vector2i(int(floor(x / 16.0)), int(floor(z / 16.0)))
+	if not force and spot == cover_spot and not cover_pending:
+		return
+	cover_spot = spot
+	cover_pending = false
+	var c := Vector2i(int(floor(x / COVER_CH)), int(floor(z / COVER_CH)))
+	var rr := int(ceil(COVER_R / COVER_CH)) + 1
+	var todo := []
+	for j in range(c.y - rr, c.y + rr + 1):
+		for i in range(c.x - rr, c.x + rr + 1):
+			var k := Vector2i(i, j)
+			var d := Vector2(x, z).distance_to(Vector2((i + 0.5) * COVER_CH, (j + 0.5) * COVER_CH))
+			if d < COVER_R and not cover_vis.has(k):
+				todo.append([d, k])
+	todo.sort_custom(func(a, b): return a[0] < b[0])
+	for i in todo.size():
+		if not force and i >= 1:
+			cover_pending = true
+			break                                   # uno por cuadro alcanza: se piden de a poco
+		cover_vis[todo[i][1]] = build_cover(todo[i][1])
+	for k in cover_vis.keys():
+		if Vector2(x, z).distance_to(Vector2((k.x + 0.5) * COVER_CH, (k.y + 0.5) * COVER_CH)) > COVER_R + 60.0:
+			cover_vis[k].queue_free()
+			cover_vis.erase(k)
+
+func gen_content(k: Vector2i) -> void:
+	var cd := {"key": k, "trees": [], "counts": [0, 0, 0, 0], "rocks": [], "flora": [], "fcounts": {}, "decor": [[], [], []],
+		"ores": [], "signs": []}
+	content[k] = cd
+	var r := RandomNumberGenerator.new()
+	r.seed = hash(k) + 4242
+	var CM := Terrain.CHUNK_M
+	var x0 := Terrain.X0 + k.x * CM
+	var z0 := Terrain.Z0 + k.y * CM
+	var x1 := x0 + CM
+	var z1 := z0 + CM
+	for g in ANCIENT:
+		var p: Vector2 = g[0]
+		if p.x >= x0 and p.x < x1 and p.y >= z0 and p.y < z1 and terrain.height(p.x, p.y) > 1.2 and not blocked(p.x, p.y, 3.0):
+			add_tree(cd, p.x, p.y, g[1], 2, 4.6, r.randf() * TAU)
+	# árboles y rocas
+	var x := x0 + 3.0
+	while x < x1:
+		var z := z0 + 3.0
+		while z < z1:
+			var px := x + r.randf_range(-2.5, 2.5)
+			var pz := z + r.randf_range(-2.5, 2.5)
+			var dens: float = 0.0 if in_city(px, pz, 25.0) or blocked(px, pz, 2.5) else terrain.tree_density(px, pz)
+			if r.randf() < dens:
+				var q := r.randf()
+				var size := 0 if q < 0.4 else (1 if q < 0.92 or dens < 0.25 else 2)
+				var sc: float = [r.randf_range(0.45, 0.7), r.randf_range(0.85, 1.3), r.randf_range(1.9, 2.6)][size]
+				add_tree(cd, px, pz, pick_species(px, pz, r), size, sc, r.randf() * TAU)
+			elif r.randf() < 0.012:
+				var h: float = terrain.height(px, pz)
+				if h > 1.0 and not terrain.is_foreign(px, pz) and terrain.road_dist(Vector2(px, pz)) > 6.0 and not in_city(px, pz, 10.0):
+					var b: int = terrain.braw(px, pz)
+					var sc := r.randf_range(0.5, 1.8) * (2.0 if b == Terrain.CANADON or b == Terrain.TUNDRA else 1.0)
+					cd.rocks.append(Transform3D(Basis(Vector3(r.randf(), 1, r.randf()).normalized(), r.randf() * TAU).scaled(Vector3(sc, sc * 0.7, sc)), Vector3(px, h, pz)))
+			z += 6.0
+		x += 6.0
+	# flora en matas, como en BotW: cada mata es de una especie de ese bioma
+	for c in 6:
+		var cx := x0 + r.randf() * CM
+		var cz := z0 + r.randf() * CM
+		var bi: String = Terrain.biome_at(cx, cz)
+		var opts := []
+		var tot := 0.0
+		for sp in Data.FLORA:
+			if bi in Data.FLORA[sp].biomes:
+				opts.append(sp)
+				tot += float(Data.FLORA[sp].n)
+		if opts.is_empty() or r.randf() < 0.3:
+			continue
+		var pick := r.randf() * tot
+		var sp: String = opts[-1]
+		for o in opts:
+			pick -= float(Data.FLORA[o].n)
+			if pick <= 0.0:
+				sp = o
+				break
+		if not flora_spot_ok(sp, cx, cz):
+			continue
+		for n in r.randi_range(3, 6):
+			var q := Vector2(cx, cz) + Vector2(r.randf_range(-3.5, 3.5), r.randf_range(-3.5, 3.5))
+			if flora_spot_ok(sp, q.x, q.y):
+				add_flora(cd, sp, q, r)
+	# decoración: cactus, palmeras en la orilla, juncos en el humedal
+	for c in 10:
+		var q := Vector2(x0 + r.randf() * CM, z0 + r.randf() * CM)
+		var bi: String = Terrain.biome_at(q.x, q.y)
+		var h: float = terrain.height(q.x, q.y)
+		var set_i := -1
+		if bi in ["desierto", "canadon"] and c < 8 and h > 1.2:
+			set_i = 0
+		elif bi == "playa" and h > 0.2 and h < 1.6:
+			set_i = 2
+		elif c < 3 and h > 0.5 and h < 1.8 and bi in ["pradera", "desierto", "playa"] and r.randf() < 0.5:
+			set_i = 1
+		if set_i < 0 or in_city(q.x, q.y, 8.0) or blocked(q.x, q.y, 1.5):
+			continue
+		cd.decor[set_i].append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * r.randf_range(0.8, 1.3)), Vector3(q.x, H(q.x, q.y) - 0.1, q.y)))
+		if set_i < 2:
+			add_collider(q, Vector2(0.6, 0.6), 0.0)
+	# vetas de mineral
+	for c in 3:
+		var q := Vector2(x0 + r.randf() * CM, z0 + r.randf() * CM)
+		if r.randf() < 0.55:
+			try_ore(cd, q, r)
+	# carteles de "Frontera" donde el reino toca territorio extranjero (uno cada dos pedazos)
+	if (k.x + k.y) % 2 == 0:
+		var sx := x0 + 8.0
+		while sx < x1 and cd.signs.is_empty():
+			var sz := z0 + 8.0
+			while sz < z1:
+				if not terrain.is_foreign(sx, sz) and terrain.height(sx, sz) > 0.8 and not blocked(sx, sz, 1.0):
+					var nm: String = terrain.foreign_near(sx, sz, 16.0)
+					if nm != "":
+						cd.signs.append([Vector2(sx, sz), nm])
+						break
+				sz += 16.0
+			sx += 16.0
+
+func show_content(k: Vector2i) -> void:
+	var cd: Dictionary = content[k]
+	var root := Node3D.new()
+	world.add_child(root)
+	var v := {"root": root, "trees": [], "stump": null, "flora": {}}
+	content_vis[k] = v
+	for s in SPECIES.size():
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = tree_meshes[s]
+		mm.instance_count = cd.counts[s]
+		v.trees.append(mm)
+		if cd.counts[s] > 0:
+			var mi := MultiMeshInstance3D.new()
+			mi.multimesh = mm
+			mi.material_override = veg_mat
+			root.add_child(mi)
+	var smm := MultiMesh.new()
+	smm.transform_format = MultiMesh.TRANSFORM_3D
+	smm.mesh = stump_mesh
+	smm.instance_count = cd.trees.size()
+	v.stump = smm
+	if not cd.trees.is_empty():
+		var smi := MultiMeshInstance3D.new()
+		smi.multimesh = smm
+		smi.material_override = stump_mat
+		root.add_child(smi)
+	for t in cd.trees:
+		tree_refresh(t)
+	if not cd.rocks.is_empty():
+		add_multimesh(rock_mesh, cd.rocks, rock_mat, root)
+	for sp in cd.fcounts:
+		v.flora[sp] = make_parts_mm(flora_shapes[sp], cd.fcounts[sp], root)
+	for f in cd.flora:
+		flora_refresh(f)
+	for s in 3:
+		var xfs: Array = cd.decor[s]
+		if xfs.is_empty():
+			continue
+		var parts := make_parts_mm(decor_parts[s], xfs.size(), root, 260.0)
+		for i in xfs.size():
+			for pp in parts:
+				pp[0].set_instance_transform(i, xfs[i] * pp[1])
+	for o in cd.ores:
+		o.node = build_ore_node(o, root)
+	for sg in cd.signs:
+		frontier_sign(sg[0], sg[1], root)
+
+func hide_content(k: Vector2i) -> void:
+	content_vis[k].root.queue_free()
+	content_vis.erase(k)
+	for o in content[k].ores:
+		o.node = null
+
+func frontier_sign(q: Vector2, nm: String, parent: Node3D) -> void:
+	var y := H(q.x, q.y)
+	cyl(0.14, 0.16, 3.0, Color("#5b3a1e"), Vector3(q.x, y + 1.5, q.y), parent, 6)
+	box(Vector3(2.8, 0.9, 0.12), Color("#8c3a2e"), Vector3(q.x, y + 2.7, q.y), parent)
+	for side in [1.0, -1.0]:
+		var lb := Label3D.new()
+		lb.text = "FRONTERA\n%s · cerrada" % nm
+		lb.font_size = 34
+		lb.pixel_size = 0.01
+		lb.modulate = Color("#f4ead8")
+		lb.outline_size = 0
+		lb.position = Vector3(q.x, y + 2.7, q.y + 0.07 * side)
+		lb.rotation.y = 0.0 if side > 0 else PI
+		parent.add_child(lb)
 
 # ================================================================= MUNDO VIVO
 # Reglas simples sobre una grilla: el pasto se quema y propaga el fuego; el agua conduce el rayo.
@@ -3703,6 +3949,11 @@ func start_aim(slot: String) -> void:
 func can_walk(x0: float, z0: float, x1: float, z1: float) -> bool:
 	if blocked(x1, z1) and not blocked(x0, z0):
 		return false
+	if terrain.is_foreign(x1, z1):
+		if frontier_t <= 0.0:
+			frontier_t = 4.0
+			toast("Frontera: %s · cerrada por ahora" % terrain.biome_name(x1, z1))
+		return false
 	var h1: float = terrain.height(x1, z1)
 	if h1 < Terrain.WATER - 1.2 and bridge_top(x1, z1) == -INF:
 		return false
@@ -3901,8 +4152,8 @@ func cast_skill(slot: String, use_mouse: bool) -> void:
 				P.lifesteal_t = s.dur
 		"blast":
 			var bl := Blast.new()
-			bl.x = clamp(P.x + d.x * dd, -B, B)
-			bl.z = clamp(P.z + d.y * dd, -B, B)
+			bl.x = clamp(P.x + d.x * dd, Terrain.MIN_X, Terrain.MAX_X)
+			bl.z = clamp(P.z + d.y * dd, Terrain.MIN_Z, Terrain.MAX_Z)
 			bl.r = s.radius
 			bl.s = s
 			bl.t = s.delay
@@ -4274,6 +4525,8 @@ func add_text(pos: Vector3, s: String, c: Color, size := 14) -> void:
 # ================================================================= BUCLE
 func _process(dt: float) -> void:
 	dt = min(dt, 0.05)
+	frontier_t = max(0.0, frontier_t - dt)
+	stream_world(cam_x, cam_z, false)
 	if toast_t > 0:
 		toast_t -= dt
 		if toast_t <= 0:
@@ -4394,8 +4647,8 @@ func update_game(dt: float) -> void:
 				var r := Vector2(-f.y, f.x)
 				var w := (r * ix + f * (-iy)).normalized()
 				var sp: float = P.speed * (1.4 if P.speed_t > 0 else 1.0) * (1.1 if P.camo else 1.0) * (1.15 if food_fx == "velocidad" else 1.0) * (1.6 if mounted else 1.0)
-				var nx: float = clamp(P.x + w.x * sp * dt, -B, B)
-				var nz: float = clamp(P.z + w.y * sp * dt, -B, B)
+				var nx: float = clamp(P.x + w.x * sp * dt, Terrain.MIN_X, Terrain.MAX_X)
+				var nz: float = clamp(P.z + w.y * sp * dt, Terrain.MIN_Z, Terrain.MAX_Z)
 				if can_walk(P.x, P.z, nx, nz):
 					P.x = nx
 					P.z = nz
@@ -5108,7 +5361,7 @@ func draw_overlay() -> void:
 		var q3 := camera.unproject_position(wp3)
 		overlay.draw_string_outline(font, q3 + Vector2(-100, 0), nm[0], HORIZONTAL_ALIGNMENT_CENTER, 200, 13, 4, Color(0, 0, 0, 0.8))
 		overlay.draw_string(font, q3 + Vector2(-100, 0), nm[0], HORIZONTAL_ALIGNMENT_CENTER, 200, 13, nm[5])
-	for o in ores:
+	for o in ores_near(P.x, P.z, 14.0):
 		if o.regrow > 0 or d2(P.x, P.z, o.x, o.z) > 14.0:
 			continue
 		var op := Vector3(o.x, H(o.x, o.z) + 2.3 * o.sc, o.z)
@@ -5134,20 +5387,31 @@ func draw_overlay() -> void:
 		var vw := get_viewport().get_visible_rect().size.x
 		overlay.draw_string(font, Vector2(vw / 2 - 100, 120), "ZONA SEGURA", HORIZONTAL_ALIGNMENT_CENTER, 200, 13, Color("#58a6ff"))
 
+# el minimapa muestra todo el reino (6,2 × 4,3 km) arriba a la derecha
+func mini_rect() -> Rect2:
+	var vw := get_viewport().get_visible_rect().size.x
+	var w := 230.0
+	var h := w * Terrain.SIZE_Z / Terrain.SIZE_X
+	return Rect2(Vector2(vw - w - 12, 52), Vector2(w, h))
+
+func to_mini(x: float, z: float) -> Vector2:
+	var r := mini_rect()
+	return r.position + Vector2((x - Terrain.X0) / Terrain.SIZE_X, (z - Terrain.Z0) / Terrain.SIZE_Z) * r.size
+
 func draw_minimap(font: Font) -> void:
 	if minimap_tex == null:
 		return
-	var vw := get_viewport().get_visible_rect().size.x
-	var sz := 190.0
-	var o := Vector2(vw - sz - 12, 52)
-	overlay.draw_rect(Rect2(o - Vector2(3, 3), Vector2(sz + 6, sz + 6)), Color(0.05, 0.07, 0.09, 0.85))
-	overlay.draw_texture_rect(minimap_tex, Rect2(o, Vector2(sz, sz)), false)
+	var rect := mini_rect()
+	var o := rect.position
+	var sz := rect.size.x
+	overlay.draw_rect(Rect2(o - Vector2(3, 3), rect.size + Vector2(6, 6)), Color(0.05, 0.07, 0.09, 0.85))
+	overlay.draw_texture_rect(minimap_tex, rect, false)
 	var to_map := func(x: float, z: float) -> Vector2:
-		return o + Vector2((x + Terrain.HALF) / Terrain.SIZE, (z + Terrain.HALF) / Terrain.SIZE) * sz
+		return to_mini(x, z)
 	for cp in camps:
 		overlay.draw_circle(to_map.call(cp.pos.x, cp.pos.y), 2.5, Data.TIERS[cp.tier].color)
 	if sense_ores and P:
-		for ov in ores:
+		for ov in ores_near(P.x, P.z, 90.0):
 			if ov.regrow <= 0 and d2(P.x, P.z, ov.x, ov.z) < 90.0:
 				var op: Vector2 = to_map.call(ov.x, ov.z)
 				overlay.draw_rect(Rect2(op - Vector2(2, 2), Vector2(4, 4)), Data.ORES[ov.kind].gem)
@@ -5169,8 +5433,8 @@ func draw_minimap(font: Font) -> void:
 		var T: Dictionary = Data.TIERS[zn.tier]
 		ztxt = "%s · Nv %d–%d" % [zn.name, T.lvl[0], T.lvl[1]]
 		zc = T.color
-	overlay.draw_string_outline(font, Vector2(o.x, o.y + sz + 18), ztxt, HORIZONTAL_ALIGNMENT_CENTER, sz, 12, 3, Color(0, 0, 0, 0.8))
-	overlay.draw_string(font, Vector2(o.x, o.y + sz + 18), ztxt, HORIZONTAL_ALIGNMENT_CENTER, sz, 12, zc)
+	overlay.draw_string_outline(font, Vector2(o.x, o.y + rect.size.y + 18), ztxt, HORIZONTAL_ALIGNMENT_CENTER, sz, 12, 3, Color(0, 0, 0, 0.8))
+	overlay.draw_string(font, Vector2(o.x, o.y + rect.size.y + 18), ztxt, HORIZONTAL_ALIGNMENT_CENTER, sz, 12, zc)
 	var pp: Vector2 = to_map.call(P.x, P.z)
 	overlay.draw_circle(pp, 4.0, Color("#f2cc60"))
 	overlay.draw_line(pp, pp + Vector2(P.fx, P.fz) * 9.0, Color("#f2cc60"), 2.0)

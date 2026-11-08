@@ -130,15 +130,17 @@ const ORES = {
 }
 
 # flora que se recolecta (como en BotW): cada bioma tiene la suya. use: para qué sirve.
+# Biomas del juego (ver Terrain.GAME_BIOME): pradera, bosque, montana (taiga y tundra), canadon, nieve (glaciar),
+# desierto y playa (humedal). Los cultivos silvestres de los viejos "campos" crecen ahora en la pradera.
 const FLORA = {
-	"hierba_dulce":  {"name": "Hierba dulce", "biomes": ["pradera", "campos"], "use": "cocina", "n": 140},
+	"hierba_dulce":  {"name": "Hierba dulce", "biomes": ["pradera"], "use": "cocina", "n": 140},
 	"hierba_vida":   {"name": "Hierba de vida", "biomes": ["pradera", "bosque"], "use": "alquimia", "n": 90},
 	"bayas":         {"name": "Bayas silvestres", "biomes": ["bosque", "pradera"], "use": "cocina", "n": 80},
 	"hongo":         {"name": "Hongo del bosque", "biomes": ["bosque", "montana"], "use": "cocina", "n": 90},
 	"hongo_luz":     {"name": "Hongo luminoso", "biomes": ["bosque"], "use": "alquimia", "n": 40},
-	"zanahoria":     {"name": "Zanahoria silvestre", "biomes": ["campos"], "use": "cocina", "n": 80},
-	"calabaza":      {"name": "Calabaza", "biomes": ["campos"], "use": "cocina", "n": 50},
-	"trigo":         {"name": "Trigo silvestre", "biomes": ["campos", "pradera"], "use": "cocina", "n": 70},
+	"zanahoria":     {"name": "Zanahoria silvestre", "biomes": ["pradera"], "use": "cocina", "n": 80},
+	"calabaza":      {"name": "Calabaza", "biomes": ["pradera"], "use": "cocina", "n": 50},
+	"trigo":         {"name": "Trigo silvestre", "biomes": ["pradera"], "use": "cocina", "n": 70},
 	"tuna":          {"name": "Fruta de cactus", "biomes": ["desierto", "canadon"], "use": "cocina", "n": 60},
 	"pimiento":      {"name": "Pimiento ardiente", "biomes": ["canadon", "desierto"], "use": "cocina y alquimia", "n": 60},
 	"menta":         {"name": "Menta glacial", "biomes": ["montana", "nieve"], "use": "cocina", "n": 60},

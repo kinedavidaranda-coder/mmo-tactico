@@ -48,7 +48,8 @@ David diseñó el plano completo del reino. Los datos están en `diseño/imperio
 5. Campamentos y franjas.
 
 Después de cada parte, mostrale a David una captura y esperá su OK antes de seguir.
-- [ ] 1 · [ ] 2 · [ ] 3 · [ ] 4 · [ ] 5
+- [x] 1 · [ ] 2 · [ ] 3 · [ ] 4 · [ ] 5
+  - Parte 1: relieve, costa y biomas del plano horneados en `assets/imperio/mundo.bin` (`herramientas/generar_imperio.gd`); terreno, árboles, flora, vetas y pasto por pedazos alrededor de la cámara; frontera cerrada con carteles; minimapa del reino; Sapientia en su lugar. Arranca en ~2 s (antes ~19 s) y anda ~30 % más fluido en la compu de David. Provisorio hasta las partes 2–5: los caminos, campamentos y lugares viejos siguen alrededor de Lumen (los que caían al mar se sacaron) y la franja de la zona ya sale de `niveles.png` (la 61–75 todavía se muestra como 46–60).
 
 ## 1. Clima y aclimatación (decidido)
 > **Actualización (mapa del mundo):** cada facción tiene un efecto para los extranjeros: Imperio → frío; Tierras Salvajes → veneno y calor; Reinos de Oriente → aumento del enfriamiento de habilidades; Arenas y Mares → lentitud y calor; Abismo → oscuridad. La demo solo tiene el territorio del Imperio y el jugador es local, así que alcanza con lo de abajo (frío en la nieve; el calor del desierto queda igual). Dejá el sistema preparado para sumar los otros efectos (un diccionario de efectos por facción), sin programarlos todavía.
