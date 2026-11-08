@@ -1,0 +1,557 @@
+{
+ "escala": {
+  "grilla": [
+   1200,
+   840
+  ],
+  "metros_por_pixel": 5.1546,
+  "tamano_km": [
+   6.19,
+   4.33
+  ],
+  "origen": "pixel (0,0) arriba a la izquierda; x hacia el este, y hacia el sur (en Godot: z). Para centrar el mundo en Lumen, restá la posición de Lumen."
+ },
+ "ciudades": [
+  {
+   "nombre": "Lumen",
+   "px": [
+    979.0,
+    474.2
+   ],
+   "capital": true,
+   "puerto": true,
+   "clases": [
+    "tanque",
+    "luchador",
+    "soporte"
+   ]
+  },
+  {
+   "nombre": "Sapientia",
+   "px": [
+    485.3,
+    405.5
+   ],
+   "clases": [
+    "mago",
+    "tirador",
+    "asesino"
+   ]
+  }
+ ],
+ "pueblos": [
+  {
+   "nombre": "Vado del Alba",
+   "px": [
+    835.2,
+    506.4
+   ]
+  },
+  {
+   "nombre": "Robledal",
+   "px": [
+    711.0,
+    297.1
+   ]
+  },
+  {
+   "nombre": "Pozo Blanco",
+   "px": [
+    169.2,
+    510.7
+   ]
+  },
+  {
+   "nombre": "Atalaya del Sur",
+   "px": [
+    598.4,
+    696.7
+   ]
+  },
+  {
+   "nombre": "Muelle del Espejo",
+   "px": [
+    942.0,
+    647.6
+   ],
+   "puerto": true
+  }
+ ],
+ "mazmorras": [
+  {
+   "nombre": "Catacumbas de la Luz",
+   "px": [
+    1071.5,
+    316.1
+   ],
+   "nivel": [
+    16,
+    30
+   ]
+  },
+  {
+   "nombre": "Ruinas del Sol Hundido",
+   "px": [
+    50.7,
+    767.6
+   ],
+   "nivel": [
+    31,
+    45
+   ]
+  },
+  {
+   "nombre": "Fortaleza de la Brecha",
+   "px": [
+    420.8,
+    796.7
+   ],
+   "nivel": [
+    46,
+    60
+   ]
+  },
+  {
+   "nombre": "Cripta del Glaciar",
+   "px": [
+    531.8,
+    203.5
+   ],
+   "nivel": [
+    61,
+    75
+   ]
+  }
+ ],
+ "torre": {
+  "nombre": "Torre del Imperio",
+  "px": [
+   898.1,
+   221.0
+  ],
+  "nota": "Ubicación en revisión (queda en la franja 61-75)."
+ },
+ "santuarios": [
+  {
+   "n": 1,
+   "px": [
+    592.5,
+    147.0
+   ]
+  },
+  {
+   "n": 2,
+   "px": [
+    742.5,
+    121.5
+   ]
+  },
+  {
+   "n": 3,
+   "px": [
+    960.0,
+    99.0
+   ]
+  },
+  {
+   "n": 4,
+   "px": [
+    1102.0,
+    68.0
+   ]
+  },
+  {
+   "n": 5,
+   "px": [
+    293.5,
+    230.5
+   ]
+  },
+  {
+   "n": 6,
+   "px": [
+    466.0,
+    244.0
+   ]
+  },
+  {
+   "n": 7,
+   "px": [
+    719.5,
+    270.5
+   ]
+  },
+  {
+   "n": 8,
+   "px": [
+    616.0,
+    367.5
+   ]
+  },
+  {
+   "n": 9,
+   "px": [
+    849.5,
+    371.5
+   ]
+  },
+  {
+   "n": 10,
+   "px": [
+    1065.0,
+    282.0
+   ]
+  },
+  {
+   "n": 11,
+   "px": [
+    152.0,
+    439.0
+   ]
+  },
+  {
+   "n": 12,
+   "px": [
+    333.0,
+    482.5
+   ]
+  },
+  {
+   "n": 13,
+   "px": [
+    722.5,
+    464.5
+   ]
+  },
+  {
+   "n": 14,
+   "px": [
+    1119.0,
+    415.0
+   ]
+  },
+  {
+   "n": 15,
+   "px": [
+    109.5,
+    603.0
+   ]
+  },
+  {
+   "n": 16,
+   "px": [
+    551.5,
+    583.0
+   ]
+  },
+  {
+   "n": 17,
+   "px": [
+    840.0,
+    571.5
+   ]
+  },
+  {
+   "n": 18,
+   "px": [
+    1036.0,
+    630.0
+   ]
+  },
+  {
+   "n": 19,
+   "px": [
+    50.5,
+    759.0
+   ]
+  },
+  {
+   "n": 20,
+   "px": [
+    283.0,
+    656.0
+   ]
+  },
+  {
+   "n": 21,
+   "px": [
+    422.0,
+    654.0
+   ]
+  },
+  {
+   "n": 22,
+   "px": [
+    651.5,
+    691.5
+   ]
+  },
+  {
+   "n": 23,
+   "px": [
+    805.5,
+    733.0
+   ]
+  },
+  {
+   "n": 24,
+   "px": [
+    502.0,
+    768.5
+   ]
+  }
+ ],
+ "campamentos": [
+  {
+   "tipo": "jabali",
+   "nivel": 9,
+   "px": [
+    411.3,
+    320.9
+   ]
+  },
+  {
+   "tipo": "conejo",
+   "nivel": 6,
+   "px": [
+    556.1,
+    382.2
+   ]
+  },
+  {
+   "tipo": "oso",
+   "nivel": 16,
+   "px": [
+    345.7,
+    418.7
+   ]
+  },
+  {
+   "tipo": "lobo",
+   "nivel": 13,
+   "px": [
+    666.6,
+    458.3
+   ]
+  },
+  {
+   "tipo": "conejo",
+   "nivel": 7,
+   "px": [
+    510.7,
+    496.9
+   ]
+  },
+  {
+   "tipo": "lobo",
+   "nivel": 13,
+   "px": [
+    378.0,
+    570.9
+   ]
+  },
+  {
+   "tipo": "lobo",
+   "nivel": 13,
+   "px": [
+    557.7,
+    590.5
+   ]
+  },
+  {
+   "tipo": "oso",
+   "nivel": 16,
+   "px": [
+    780.3,
+    386.4
+   ]
+  },
+  {
+   "tipo": "jabali",
+   "nivel": 9,
+   "px": [
+    893.4,
+    398.1
+   ]
+  },
+  {
+   "tipo": "conejo",
+   "nivel": 5,
+   "px": [
+    913.0,
+    498.0
+   ]
+  },
+  {
+   "tipo": "arquero",
+   "nivel": 27,
+   "px": [
+    296.6,
+    233.1
+   ]
+  },
+  {
+   "tipo": "arquero",
+   "nivel": 29,
+   "px": [
+    208.3,
+    395.4
+   ]
+  },
+  {
+   "tipo": "bandido",
+   "nivel": 20,
+   "px": [
+    279.1,
+    549.8
+   ]
+  },
+  {
+   "tipo": "jefe",
+   "nivel": 36,
+   "px": [
+    698.9,
+    570.9
+   ]
+  },
+  {
+   "tipo": "goblin",
+   "nivel": 38,
+   "px": [
+    426.6,
+    660.8
+   ]
+  },
+  {
+   "tipo": "goblin",
+   "nivel": 38,
+   "px": [
+    786.6,
+    639.6
+   ]
+  },
+  {
+   "tipo": "orco",
+   "nivel": 46,
+   "px": [
+    732.2,
+    741.7
+   ]
+  },
+  {
+   "tipo": "ogro",
+   "nivel": 44,
+   "px": [
+    1131.3,
+    419.2
+   ]
+  },
+  {
+   "tipo": "hondero",
+   "nivel": 40,
+   "px": [
+    970.6,
+    99.9
+   ]
+  },
+  {
+   "tipo": "golem",
+   "nivel": 50,
+   "px": [
+    409.7,
+    210.4
+   ]
+  },
+  {
+   "tipo": "espectro",
+   "nivel": 58,
+   "px": [
+    707.3,
+    143.8
+   ]
+  },
+  {
+   "tipo": "golem",
+   "nivel": 46,
+   "px": [
+    818.3,
+    180.8
+   ]
+  },
+  {
+   "tipo": "golem",
+   "nivel": 52,
+   "px": [
+    1083.7,
+    145.4
+   ]
+  },
+  {
+   "tipo": "espectro",
+   "nivel": 63,
+   "px": [
+    869.6,
+    269.1
+   ]
+  },
+  {
+   "tipo": "troll",
+   "nivel": 70,
+   "px": [
+    970.6,
+    254.8
+   ]
+  }
+ ],
+ "regiones": [
+  {
+   "nombre": "Praderas de la Luz",
+   "px": [
+    713.7,
+    566.7
+   ]
+  },
+  {
+   "nombre": "Bosque del Este",
+   "px": [
+    1038.8,
+    393.8
+   ]
+  },
+  {
+   "nombre": "Cumbres Nevadas",
+   "px": [
+    652.9,
+    252.2
+   ]
+  },
+  {
+   "nombre": "Cañadón",
+   "px": [
+    287.0,
+    465.2
+   ]
+  },
+  {
+   "nombre": "Desierto del Oeste",
+   "px": [
+    134.8,
+    586.8
+   ]
+  },
+  {
+   "nombre": "Llanos del Sur",
+   "px": [
+    592.1,
+    759.6
+   ]
+  },
+  {
+   "nombre": "Mar Interior",
+   "px": [
+    1119.6,
+    586.8
+   ]
+  }
+ ]
+}

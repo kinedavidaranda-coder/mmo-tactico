@@ -2,6 +2,54 @@
 
 Este archivo es el buzón entre la charla de diseño (en claude.ai, donde está la Biblia) y Claude Code. Cuando termines una tarea, marcala con [x] y anotá debajo, en una línea, qué hiciste. No borres las tareas: David las usa para ver el avance.
 
+## 0. El Imperio de la Luz a escala real (PRIORIDAD)
+David diseñó el plano completo del reino. Los datos están en `diseño/imperio/` (leé su `LEEME.md` y mirá los mapas en `diseño/imperio/mapas/`). Hoy el mundo de la demo mide 1 × 1 km y está inventado; hay que reemplazarlo por el Imperio de esos mapas: **6,2 × 4,3 km, unos 14 km² de tierra**.
+
+**Qué tiene que salir del plano:**
+- **Forma del reino y costa:** de `biomas.png`. El mar es agua. El territorio extranjero (Tierras Salvajes al noreste, Abismo al sur) queda visible pero bloqueado por ahora, con un cartel de "Frontera".
+- **Relieve:** no hay un heightmap, así que generalo a partir de los biomas y las franjas.
+  - Mar bajo el agua y costas suaves.
+  - Pradera y humedal bajos.
+  - Bosque y taiga ondulados.
+  - Tundra y roca del Cañadón altas y quebradas.
+  - Glaciar lo más alto: la franja 61–75 de `niveles.png` son los picos.
+  - Desierto con dunas.
+  - Las transiciones tienen que ser suaves (usá un blur de la altura base más ruido).
+- **Ríos:** se tallan como cauces (`rios.png`). Donde un camino cruza un río va un puente.
+- **Caminos:** se aplanan siguiendo `caminos.png`.
+- **Biomas del juego:** tenés que pasar estos 9 biomas a los del juego (`terrain.gd`, flora, vetas, color del suelo, árboles).
+  - pradera → pradera
+  - bosque templado → bosque
+  - taiga → montaña (pinos)
+  - tundra → montaña sin árboles (en el Cañadón, cañadón)
+  - glaciar → nieve
+  - desierto → desierto
+  - humedal → playa/humedal (juncos y algas)
+- **Ciudades:** Lumen y Sapientia en su lugar del `lugares.json`. Lumen es puerto: queda sobre la costa del Mar Interior.
+- **Pueblos:** los 5 pueblos como aldeas chicas, con 4 a 8 casas, cerco y fogata.
+- **Mazmorras:** las 4, por ahora como entradas con cartel ("Próximamente").
+- **Torre del Imperio:** en su lugar del JSON (todavía está en revisión).
+- **Santuarios:** los 24 con viaje rápido.
+- **Campamentos:** los 25, con tipo de monstruo y nivel tal cual el JSON. Sacá el `CAMP_PLAN` viejo.
+- **Franjas de nivel:** el nombre de zona y el nivel que se ven abajo del minimapa salen de `niveles.png`, y el bioma de `biomas.png`. Hay una franja nueva, **61–75 alta montaña**: agregala a `Data.TIERS`. Ahí van espectros, gólems y trolls de nivel alto, como dice el JSON.
+
+**Rendimiento (importante, la compu de David tiene gráficos integrados):** 6,2 × 4,3 km no se puede cargar entero como hoy.
+- Usá una resolución de 4 m y chunks que se crean y destruyen alrededor del jugador (radio de unos 400–500 m).
+- Usá LOD o menos detalle en los chunks lejanos.
+- Que el pasto, la flora y los árboles vivan por chunk, con `visibility_range`.
+- El arranque no puede tardar más que hoy: generá la altura de a pedazos o guardala en caché en `user://`.
+- Si te parece mejor usar el plugin Terrain3D, proponéselo a David antes de instalarlo.
+
+**Cómo hacerlo por partes (con un commit por parte):**
+1. Altura, costa y biomas, con streaming de chunks.
+2. Ríos, caminos y puentes.
+3. Ciudades y pueblos.
+4. Santuarios, torre y mazmorras.
+5. Campamentos y franjas.
+
+Después de cada parte, mostrale a David una captura y esperá su OK antes de seguir.
+- [ ] 1 · [ ] 2 · [ ] 3 · [ ] 4 · [ ] 5
+
 ## 1. Clima y aclimatación (decidido)
 > **Actualización (mapa del mundo):** cada facción tiene un efecto para los extranjeros: Imperio → frío; Tierras Salvajes → veneno y calor; Reinos de Oriente → aumento del enfriamiento de habilidades; Arenas y Mares → lentitud y calor; Abismo → oscuridad. La demo solo tiene el territorio del Imperio y el jugador es local, así que alcanza con lo de abajo (frío en la nieve; el calor del desierto queda igual). Dejá el sistema preparado para sumar los otros efectos (un diccionario de efectos por facción), sin programarlos todavía.
 Reglas:
