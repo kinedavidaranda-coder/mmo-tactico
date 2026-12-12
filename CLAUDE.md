@@ -1,6 +1,6 @@
 # MMO táctico — guía para Claude Code
 
-Proyecto de David Aranda: un MMORPG de acción táctica con skillshots, con héroes al estilo MLBB, la simpleza de Metin2 y un mundo abierto lindo como el de Breath of the Wild. Esta carpeta es la **demo jugable en Godot**. El diseño completo vive en la **Biblia** (un doc en claude.ai: https://claude.ai/artifact/9RDbX5DwEHUDEcz3mrVZs6). Desde Claude Code no se puede editar: si una decisión de diseño cambia, avisale a David para que la anote ahí.
+Proyecto de David Aranda: un MMORPG de acción táctica con skillshots, con héroes al estilo MLBB, la simpleza de Metin2 y un mundo abierto lindo como el de Breath of the Wild. Esta carpeta es la **demo jugable en Godot**. El diseño completo vive en la **Biblia** (un doc en claude.ai: https://claude.ai/artifact/9RDbX5DwEHUDEcz3mrVZs6). Desde Claude Code no se puede editar: si una decisión de diseño cambia, avisale a David para que la anote ahí. Hay una **copia de solo lectura en `diseño/BIBLIA.md`** para consultar el contexto (clases, oficios, clima, santuarios); puede estar unos días atrasada.
 
 ## Cómo trabajar con David
 - **Mirá `TAREAS.md` al empezar.** Es el buzón con lo que se decidió en la charla de diseño y hay que programar. Marcá lo que termines.
