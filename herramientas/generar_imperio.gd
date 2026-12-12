@@ -357,7 +357,20 @@ func _initialize() -> void:
 	for k in n:
 		rd8[k] = clampi(int(round(cdist[k])), 0, 255)
 		rv8[k] = clampi(int(round(rdist[k])), 0, 255)
-	f.store_buffer("IMP3".to_ascii_buffer())
+	# región política de cada celda (zonas.png: Corazón del Imperio y los dos frentes)
+	var zimg := Image.load_from_file(ProjectSettings.globalize_path(PLANO + "zonas.png"))
+	zimg.convert(Image.FORMAT_L8)
+	var zpx := zimg.get_data()
+	var zone := PackedByteArray()
+	zone.resize(n)
+	for j in HN:
+		var py: int = clampi(int(j * Terrain.RES / Terrain.MPP), 0, ph - 1)
+		for i in W:
+			var k := j * W + i
+			if bio[k] == 0 or bio[k] == 1 or bio[k] == 2:
+				continue
+			zone[k] = zpx[py * pw + clampi(int(i * Terrain.RES / Terrain.MPP), 0, pw - 1)]
+	f.store_buffer("IMP4".to_ascii_buffer())
 	f.store_32(W)
 	f.store_32(HN)
 	f.store_buffer(hts.to_byte_array())
@@ -367,6 +380,7 @@ func _initialize() -> void:
 	f.store_buffer(rd8)
 	f.store_buffer(rv8)
 	f.store_buffer(wl.to_byte_array())
+	f.store_buffer(zone)
 	f.close()
 	# las líneas de caminos y ríos, los cruces y los puentes (para viajeros, carteles, puertas y puentes)
 	var trz := {"caminos": [], "cruces": [], "rios": [], "puentes": bridges}

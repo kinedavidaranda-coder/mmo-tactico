@@ -254,6 +254,8 @@ var camps: Array = []                # campamentos de monstruos (por franja de n
 var fence_xf: Array = []             # postes de cercos (MultiMesh)
 var fence_col: Array = []
 var cur_zone := ""
+var cur_region := -1                 # región política (Corazón del Imperio o un frente)
+const MOB_ACTIVE_R = 260.0           # más lejos que esto, un monstruo tranquilo no se procesa
 var colliders: Array = []          # muros y edificios: cajas en el plano (centro, medio tamaño, giro)
 var col_grid := {}                  # grilla de 16 m para buscar colisiones rápido
 var puddles: Array = []
@@ -1585,34 +1587,27 @@ func build_structures() -> void:
 # ----------------------------------------------------------------- campamentos por franja de nivel
 # Nv 1–15 animales cerca de las ciudades · 15–35 humanoides en los caminos ·
 # 35–45 orcos y goblins en las fronteras · 45+ criaturas en las cumbres del norte
-const CAMP_PLAN = [
-	# [tier, lvl_min, lvl_max, x, z, [[tipo, cantidad], ...]]
-	[0, 1, 3, -110, 90, [["conejo", 4]]],
-	[0, 1, 3, 60, -70, [["conejo", 4]]],
-	[0, 2, 6, -195, -25, [["conejo", 3], ["jabali", 1]]],
-	[0, 4, 8, 70, 120, [["jabali", 3]]],
-	[0, 5, 9, -70, -110, [["lobo", 4]]],
-	[0, 6, 10, 140, -75, [["lobo", 4]]],
-	[0, 6, 10, -290, 95, [["jabali", 3]]],
-	[0, 12, 15, 170, -130, [["oso", 1], ["lobo", 2]]],
-	[0, 13, 15, -160, 145, [["oso", 1]]],
-	[1, 16, 22, 40, 230, [["bandido", 3], ["arquero", 2]]],
-	[1, 18, 25, 225, 40, [["bandido", 3], ["arquero", 2]]],
-	[1, 20, 28, -120, 245, [["bandido", 3], ["arquero", 1]]],
-	[1, 22, 30, -60, -250, [["bandido", 2], ["arquero", 2]]],
-	[1, 28, 35, 200, -190, [["jefe", 1], ["bandido", 2], ["arquero", 2]]],
-	[1, 30, 35, -385, -60, [["jefe", 1], ["arquero", 2]]],
-	[2, 35, 40, 340, 100, [["goblin", 4], ["hondero", 2]]],
-	[2, 36, 40, 150, 340, [["goblin", 3], ["hondero", 2]]],
-	[2, 38, 43, 360, -150, [["orco", 3], ["goblin", 2]]],
-	[2, 38, 42, -240, 350, [["orco", 2], ["goblin", 2]]],
-	[2, 43, 45, 330, 300, [["ogro", 1], ["orco", 2]]],
-	[2, 42, 45, -450, 300, [["ogro", 1], ["goblin", 3]]],
-	[3, 46, 50, -60, -370, [["golem", 1]]],
-	[3, 47, 52, 150, -360, [["troll", 3]]],
-	[3, 48, 54, -300, -330, [["espectro", 3]]],
-	[3, 52, 58, 360, -360, [["golem", 1], ["troll", 2]]],
-]
+# quiénes viven en cada campamento del plano, según su tipo de monstruo
+const CAMP_ROSTER = {
+	"conejo": [["conejo", 4]], "jabali": [["jabali", 3]], "lobo": [["lobo", 4]], "oso": [["oso", 1]],
+	"bandido": [["bandido", 3], ["arquero", 2]], "arquero": [["arquero", 3], ["bandido", 1]],
+	"jefe": [["jefe", 1], ["bandido", 2], ["arquero", 2]], "saqueador": [["saqueador", 4]],
+	"goblin": [["goblin", 4], ["hondero", 1]], "hondero": [["hondero", 3], ["goblin", 2]],
+	"orco": [["orco", 3], ["goblin", 2]], "ogro": [["ogro", 1], ["orco", 2]],
+	"golem": [["golem", 1]], "espectro": [["espectro", 3]], "troll": [["troll", 3]], "coloso": [["coloso", 1]],
+}
+
+# franja de Data.TIERS que corresponde a un nivel
+func tier_of_level(lv: int) -> int:
+	if lv <= 15:
+		return 0
+	if lv <= 35:
+		return 1
+	if lv <= 45:
+		return 2
+	if lv <= 60:
+		return 3
+	return 4
 
 func site_ok(x: float, z: float, r: float) -> bool:
 	if in_city(x, z, 25.0) or terrain.road_dist(Vector2(x, z)) < 6.0 or terrain.river_dist(Vector2(x, z)) < 14.0:
@@ -1638,25 +1633,25 @@ func free_spot(p: Vector2, pad: float) -> Vector2:
 				return q
 	return p
 
+# los 27 campamentos del plano (tipo de monstruo y nivel) y el jefe de mundo, dormido en el Cañadón
 func plan_camps() -> void:
 	camps.clear()
-	for c in CAMP_PLAN:
-		var p := Vector2(c[3], c[4])
-		var found := p
-		var ok := site_ok(p.x, p.y, 8.0)
-		var ring := 1
-		while not ok and ring < 30:
-			for k in 16:
-				var a := TAU * k / 16.0
-				var q := p + Vector2(cos(a), sin(a)) * ring * 4.0
-				if site_ok(q.x, q.y, 8.0):
-					found = q
-					ok = true
-					break
-			ring += 1
-		if not ok:
-			continue          # el lugar quedó en el mar con el mapa nuevo (los campamentos del plano llegan en la parte 5)
-		camps.append({"tier": c[0], "lvl": [c[1], c[2]], "pos": found, "roster": c[5]})
+	var data = JSON.parse_string(FileAccess.get_file_as_string(Terrain.LUGARES_PATH))
+	if typeof(data) != TYPE_DICTIONARY:
+		return
+	var list := []
+	for c in data.get("campamentos", []):
+		list.append({"tipo": String(c.tipo), "nivel": int(c.nivel), "x": float(c.x), "z": float(c.z), "name": String(c.get("nombre", ""))})
+	for j in data.get("jefes_de_mundo", []):
+		list.append({"tipo": "coloso", "nivel": int((float(j.nivel[0]) + float(j.nivel[1])) / 2.0), "x": float(j.x), "z": float(j.z), "name": String(j.nombre)})
+	for c in list:
+		var found: Vector2 = find_site(Vector2(c.x, c.z), 8.0, 40, 4.0)
+		if found.x == INF:
+			push_warning("No hay lugar para el campamento de %s" % c.name)
+			continue
+		var lv: int = c.nivel
+		camps.append({"tier": tier_of_level(lv), "lvl": [maxi(1, lv - 2), lv + 2], "pos": found,
+			"roster": CAMP_ROSTER.get(c.tipo, [[c.tipo, 3]]), "name": c.name})
 
 func zone_at(x: float, z: float) -> Dictionary:
 	if in_city(x, z):
@@ -1790,8 +1785,8 @@ func decorate_camp(cp: Dictionary, r: RandomNumberGenerator, old: Color) -> void
 				var tc := Color("#a8875c") if int(cp.tier) == 1 else Color("#5b4a38")
 				cyl(0.05, 2.2, 2.6, tc, Vector3(q.x, H(q.x, q.y) + 1.3, q.y), world, 4).rotation.y = r.randf()
 				add_collider(q, Vector2(1.5, 1.5), 0.0)
-		3:
-			# cumbres: ruinas antiguas de piedra
+		3, 4:
+			# cumbres y alta montaña: ruinas antiguas de piedra
 			for k in 3:
 				var a := r.randf() * TAU
 				var q: Vector2 = c + Vector2(cos(a), sin(a)) * r.randf_range(13, 20)
@@ -2888,14 +2883,61 @@ func ore_region_ok(kind: String, x: float, z: float) -> bool:
 		"hielo":
 			return bi == "nieve"
 		"mithril":
-			return bi == "nieve" and t == 3
+			return bi == "nieve" and t >= 3
 		"frontera":
 			return terrain.near_foreign(x, z, 150.0)
 	return true
 
-# cuántas vetas de cada mineral (en proporción) al elegir qué sale en un lugar
-const ORE_PLAN = [["piedra", 45], ["cobre", 28], ["hierro", 25], ["azufre", 24], ["sal", 18], ["cuarzo", 30], ["luminita", 20],
-	["plata", 22], ["hielo", 18], ["mithril", 14], ["frontera", 10]]
+# cuántas vetas de cada mineral (en proporción) al elegir qué sale en un lugar. Los catalizadores
+# (hierro, plata, mithril, oricalco) y el ámbar no salen por bioma: solo en sus puntos del plano.
+const ORE_PLAN = [["piedra", 45], ["cobre", 28], ["azufre", 24], ["sal", 18], ["cuarzo", 30], ["luminita", 20],
+	["hielo", 18], ["frontera", 10]]
+# nombres de las vetas y recursos del plano -> vetas y flora del juego
+const VETA_KIND = {"cuarzo solar": "cuarzo", "cobre": "cobre", "luminita": "luminita", "cristal de hielo": "hielo", "ámbar": "ambar",
+	"azufre": "azufre", "salina": "sal", "pedernal": "pedernal", "hierro": "hierro", "plata": "plata", "mithril": "mithril", "oricalco": "oricalco"}
+const RECURSO_FLORA = {"Pimiento ardiente": "pimiento", "Menta glacial": "menta", "Hierba de vida": "hierba_vida",
+	"Hongo luminoso": "hongo_luz", "Bayas silvestres": "bayas", "Huertas de zanahoria": "zanahoria"}
+var fixed_ores: Array = []           # [tipo de veta, punto]: puntos principales de minería del plano
+var fixed_flora: Array = []          # [especie, punto]: matas grandes de recursos del plano
+
+func load_fixed_resources() -> void:
+	var data = JSON.parse_string(FileAccess.get_file_as_string(Terrain.LUGARES_PATH))
+	if typeof(data) != TYPE_DICTIONARY:
+		return
+	for v in data.get("vetas", []):
+		var kind: String = VETA_KIND.get(String(v.nombre).to_lower(), "")
+		if kind != "":
+			fixed_ores.append([kind, Vector2(float(v.x), float(v.z))])
+	for rc in data.get("recursos", []):
+		var sp: String = RECURSO_FLORA.get(String(rc.nombre), "")
+		if sp != "":
+			fixed_flora.append([sp, Vector2(float(rc.x), float(rc.z))])
+
+# en un pedazo de contenido: las vetas y matas fijas del plano que caen adentro
+func add_fixed_resources(cd: Dictionary, x0: float, z0: float, r: RandomNumberGenerator) -> void:
+	var CM := Terrain.CHUNK_M
+	for fo in fixed_ores:
+		var p: Vector2 = fo[1]
+		if p.x < x0 or p.x >= x0 + CM or p.y < z0 or p.y >= z0 + CM:
+			continue
+		var made := 0
+		var tries := 0
+		while made < 4 and tries < 60:           # un grupo de vetas alrededor del punto
+			tries += 1
+			var q := p + Vector2(r.randf_range(-14, 14), r.randf_range(-14, 14))
+			if terrain.height(q.x, q.y) < 0.5 or in_city(q.x, q.y, 10.0) or blocked(q.x, q.y, 2.5):
+				continue
+			add_ore(cd, fo[0], q.x, q.y, r)
+			made += 1
+	for ff in fixed_flora:
+		var p: Vector2 = ff[1]
+		if p.x < x0 or p.x >= x0 + CM or p.y < z0 or p.y >= z0 + CM:
+			continue
+		for n in 16:                              # una mata grande
+			var q := p + Vector2(r.randf_range(-9, 9), r.randf_range(-9, 9))
+			if terrain.height(q.x, q.y) < 1.0 or in_city(q.x, q.y, 3.0) or blocked(q.x, q.y, 0.6):
+				continue
+			add_flora(cd, ff[0], q, r)
 
 # prueba poner una veta en q: elige un mineral que corresponda a ese lugar
 func try_ore(cd: Dictionary, q: Vector2, r: RandomNumberGenerator) -> void:
@@ -3548,6 +3590,7 @@ func init_content() -> void:
 	for sp in Data.FLORA:
 		flora_shapes[sp] = flora_shape(sp)
 	decor_parts = decor_shapes()
+	load_fixed_resources()
 	cover_blades = blades_mesh(6, 0.25, 0.55, 0.35)
 	cover_flowers = flower_mesh()
 	cover_mat = StandardMaterial3D.new()
@@ -3713,7 +3756,8 @@ func gen_content(k: Vector2i) -> void:
 		cd.decor[set_i].append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * r.randf_range(0.8, 1.3)), Vector3(q.x, H(q.x, q.y) - 0.1, q.y)))
 		if set_i < 2:
 			add_collider(q, Vector2(0.6, 0.6), 0.0)
-	# vetas de mineral
+	# vetas y matas fijas del plano (puntos principales y catalizadores), y vetas sueltas según el bioma
+	add_fixed_resources(cd, x0, z0, r)
 	for c in 3:
 		var q := Vector2(x0 + r.randf() * CM, z0 + r.randf() * CM)
 		if r.randf() < 0.55:
@@ -5085,6 +5129,12 @@ func _process(dt: float) -> void:
 
 func update_game(dt: float) -> void:
 	var zc_ := zone_at(P.x, P.z)
+	var rg: int = terrain.region_at(P.x, P.z)
+	if rg > 0 and rg != cur_region:
+		if cur_region > 0:
+			toast("Entrás al %s%s" % [Terrain.REGION_NAMES[rg], " · zona disputable en la guerra de facciones" if rg > 1 else ""])
+			cur_zone = zc_.name                  # para no tapar este aviso con el de la franja
+		cur_region = rg
 	if zc_.name != cur_zone:
 		if cur_zone != "":
 			if zc_.tier >= 0:
@@ -5277,6 +5327,11 @@ func update_mobs(dt: float) -> void:
 				m.sus = 0
 				m.charge = null
 				m.node.visible = true
+			continue
+		# solo lo cercano está activo: los monstruos lejanos (y tranquilos) no se procesan ni se dibujan
+		var far: bool = not m.aggroed and d2(m.x, m.z, P.x, P.z) > MOB_ACTIVE_R
+		m.node.visible = not far
+		if far:
 			continue
 		m.flash = max(0.0, m.flash - dt)
 		m.mark = max(0.0, m.mark - dt)
@@ -6005,6 +6060,12 @@ func draw_minimap(font: Font) -> void:
 		zc = T.color
 	overlay.draw_string_outline(font, Vector2(o.x, o.y + rect.size.y + 18), ztxt, HORIZONTAL_ALIGNMENT_CENTER, sz, 12, 3, Color(0, 0, 0, 0.8))
 	overlay.draw_string(font, Vector2(o.x, o.y + rect.size.y + 18), ztxt, HORIZONTAL_ALIGNMENT_CENTER, sz, 12, zc)
+	var rg: int = terrain.region_at(P.x, P.z)
+	if rg > 0:                               # debajo: el Corazón del Imperio o el frente donde estás
+		var rtxt: String = Terrain.REGION_NAMES[rg]
+		var rcol := Color("#c9d1d9") if rg == 1 else Color("#ff8a5c")
+		overlay.draw_string_outline(font, Vector2(o.x, o.y + rect.size.y + 33), rtxt, HORIZONTAL_ALIGNMENT_CENTER, sz, 11, 3, Color(0, 0, 0, 0.8))
+		overlay.draw_string(font, Vector2(o.x, o.y + rect.size.y + 33), rtxt, HORIZONTAL_ALIGNMENT_CENTER, sz, 11, rcol)
 	var pp: Vector2 = to_map.call(P.x, P.z)
 	overlay.draw_circle(pp, 4.0, Color("#f2cc60"))
 	overlay.draw_line(pp, pp + Vector2(P.fx, P.fz) * 9.0, Color("#f2cc60"), 2.0)

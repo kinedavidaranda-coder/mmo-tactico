@@ -78,6 +78,7 @@ const MOBDEF = {
 	# --- Nv 15–35 · humanoides ---
 	"bandido": {"name": "Bandido", "temper": "camp", "ai": "melee", "body": "biped", "size": 1.0, "hp": 160.0, "r": 0.7, "speed": 4.8, "aggro": 13.0, "dmg": 17.0, "xp": 16, "color": Color("#6e5a44"), "accent": Color("#b23a3a"), "reach": 2.0, "wind": 0.45, "cd": 1.3, "weapon": "espada", "food": ""},
 	"arquero": {"name": "Arquero bandido", "temper": "camp", "ai": "ranged", "body": "biped", "size": 1.0, "hp": 95.0, "r": 0.7, "speed": 4.4, "aggro": 16.0, "dmg": 16.0, "xp": 15, "color": Color("#9a6b3c"), "accent": Color("#3a2a1a"), "range": 13.0, "wind": 0.75, "cd": 2.2, "weapon": "arco", "food": ""},
+	"saqueador": {"name": "Saqueador del desierto", "temper": "camp", "ai": "melee", "body": "biped", "size": 1.05, "hp": 220.0, "r": 0.7, "speed": 5.0, "aggro": 14.0, "dmg": 20.0, "xp": 22, "color": Color("#c9a46a"), "accent": Color("#7a2e1e"), "reach": 2.1, "wind": 0.45, "cd": 1.2, "weapon": "espada", "food": ""},
 	"jefe":    {"name": "Jefe bandido", "temper": "camp", "ai": "brute", "body": "biped", "size": 1.7, "hp": 1000.0, "r": 1.3, "speed": 3.8, "aggro": 15.0, "dmg": 22.0, "xp": 95, "color": Color("#4d3b2c"), "accent": Color("#b23a3a"), "reach": 3.0, "wind": 0.6, "cd": 1.6, "weapon": "hacha", "food": ""},
 	# --- Nv 35–45 · orcos, goblins y parientes ---
 	"goblin":  {"name": "Goblin", "temper": "coward", "ai": "melee", "body": "biped", "size": 0.7, "hp": 120.0, "r": 0.55, "speed": 6.0, "aggro": 14.0, "dmg": 14.0, "xp": 14, "color": Color("#6f9a3a"), "accent": Color("#4a3a26"), "reach": 1.6, "wind": 0.35, "cd": 0.9, "weapon": "daga", "food": ""},
@@ -88,6 +89,8 @@ const MOBDEF = {
 	"golem":   {"name": "Gólem de piedra", "temper": "dormant", "ai": "brute", "body": "brute", "size": 1.15, "hp": 1300.0, "r": 1.7, "speed": 3.0, "aggro": 12.0, "dmg": 26.0, "xp": 120, "color": Color("#8a8a82"), "accent": Color("#6f9a5a"), "reach": 3.4, "wind": 0.75, "cd": 1.9, "food": "Musgo de gólem"},
 	"espectro":{"name": "Espectro", "temper": "ghost", "ai": "ranged", "body": "biped", "size": 1.1, "hp": 180.0, "r": 0.7, "speed": 5.0, "aggro": 17.0, "dmg": 22.0, "xp": 26, "color": Color("#8b7fd6"), "accent": Color("#d9d2ff"), "range": 14.0, "wind": 0.7, "cd": 2.0, "weapon": "", "food": ""},
 	"troll":   {"name": "Troll de las nieves", "temper": "regen", "ai": "melee", "body": "brute", "size": 0.8, "hp": 520.0, "r": 1.3, "speed": 4.0, "aggro": 13.0, "dmg": 28.0, "xp": 40, "color": Color("#b9c7d6"), "accent": Color("#7d8fa3"), "reach": 2.6, "wind": 0.55, "cd": 1.5, "food": "Grasa de troll"},
+	# --- jefe de mundo (Nv 65–75): pide grupos grandes ---
+	"coloso":  {"name": "Coloso de Ámbar", "temper": "dormant", "ai": "brute", "body": "brute", "size": 3.0, "hp": 14000.0, "r": 4.2, "speed": 2.6, "aggro": 16.0, "dmg": 55.0, "xp": 1200, "color": Color("#c9822a"), "accent": Color("#ffcf6a"), "reach": 7.0, "wind": 1.0, "cd": 2.4, "food": ""},
 }
 
 # vetas de mineral que se rompen a golpes (como en BotW). Vuelven a aparecer a los 5 minutos.
@@ -125,6 +128,13 @@ const ORES = {
 				 "drops": [["Cristal de hielo", 0.9]]},
 	"mithril":  {"name": "Veta de mithril", "hp": 220.0, "rock": Color("#4a4a52"), "gem": Color("#7ee7ff"), "glow": true,
 				 "drops": [["Mithril", 0.9], ["Luminita", 0.3]]},
+	# estas tres solo salen en sus puntos del plano (diseño/imperio/lugares.json)
+	"ambar":    {"name": "Veta de ámbar", "hp": 130.0, "rock": Color("#7d5a3c"), "gem": Color("#ffb347"), "glow": true,
+				 "drops": [["Ámbar", 0.9], ["Azufre", 0.2]]},
+	"pedernal": {"name": "Veta de pedernal", "hp": 70.0, "rock": Color("#6a665e"), "gem": Color("#3b3733"), "glow": false,
+				 "drops": [["Pedernal", 1.0]]},
+	"oricalco": {"name": "Veta de oricalco", "hp": 260.0, "rock": Color("#4d3f3a"), "gem": Color("#ff8a5c"), "glow": true,
+				 "drops": [["Oricalco", 0.9], ["Cristal de hielo", 0.3]]},
 	"frontera": {"name": "Veta extranjera", "hp": 260.0, "rock": Color("#3d3540"), "gem": Color("#ff5a6e"), "glow": true,
 				 "drops": [["Rubí ígneo", 0.3], ["Obsidiana del vacío", 0.3], ["Jade de viento", 0.3], ["Perla de marea", 0.3], ["Turquesa", 0.3]]},
 }
@@ -149,12 +159,13 @@ const FLORA = {
 	"alga":          {"name": "Alga del lago", "biomes": ["playa"], "use": "cocina y alquimia", "n": 40},
 }
 
-# franjas de nivel del mundo (para nombres de zona y colores)
+# franjas de nivel del mundo (para nombres de zona y colores); salen de diseño/imperio/niveles.png
 const TIERS = [
 	{"name": "Animales", "lvl": [1, 15], "color": Color("#7ee787")},
-	{"name": "Humanoides", "lvl": [15, 35], "color": Color("#f2cc60")},
-	{"name": "Orcos y goblins", "lvl": [35, 45], "color": Color("#ff9b50")},
-	{"name": "Criaturas de las cumbres", "lvl": [45, 60], "color": Color("#f85149")},
+	{"name": "Humanoides", "lvl": [16, 35], "color": Color("#f2cc60")},
+	{"name": "Orcos y goblins", "lvl": [36, 45], "color": Color("#ff9b50")},
+	{"name": "Criaturas de las cumbres", "lvl": [46, 60], "color": Color("#f85149")},
+	{"name": "Alta montaña", "lvl": [61, 75], "color": Color("#c792ea")},
 ]
 # >>> CATÁLOGO DE GEMAS (generado por herramientas/catalogo.py: no editar a mano)
 # --- generado por herramientas/catalogo.py: catálogo de gemas (uno solo para todo el juego; cualquiera se equipa cualquiera) ---

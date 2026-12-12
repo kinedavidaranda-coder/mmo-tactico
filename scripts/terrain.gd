@@ -61,6 +61,7 @@ var tb := PackedByteArray()          # franja de nivel del plano (3 = 1–15 …
 var rd := PackedByteArray()          # distancia al camino más cercano (m, hasta 255)
 var rv := PackedByteArray()          # distancia al centro del río más cercano (m, hasta 255)
 var wl := PackedFloat32Array()       # altura del agua del río (0 = sin río: ahí manda el mar)
+var zb := PackedByteArray()          # región política (zonas.png)
 var noise2 := FastNoiseLite.new()
 var water_mat: Material
 
@@ -94,11 +95,12 @@ func load_data() -> void:
 		rv.resize(n)
 		rv.fill(255)
 		wl.resize(n)
+		zb.resize(n)
 		return
 	var magic := f.get_buffer(4).get_string_from_ascii()
 	var w := f.get_32()
 	var h := f.get_32()
-	if magic != "IMP3" or w != W or h != HN:
+	if magic != "IMP4" or w != W or h != HN:
 		push_error("%s no coincide con terrain.gd: volvé a generarlo" % DATA_PATH)
 	hf = f.get_buffer(n * 4).to_float32_array()
 	cb = f.get_buffer(n * 3)
@@ -107,6 +109,7 @@ func load_data() -> void:
 	rd = f.get_buffer(n)
 	rv = f.get_buffer(n)
 	wl = f.get_buffer(n * 4).to_float32_array()
+	zb = f.get_buffer(n)
 
 func load_trazados() -> void:
 	ROADS = []
@@ -203,10 +206,15 @@ func near_foreign(x: float, z: float, r: float) -> bool:
 func biome_name(x: float, z: float) -> String:
 	return BIOME_NAMES.get(braw(x, z), "")
 
-# franja de nivel del plano -> índice de Data.TIERS (0 = Nv 1–15 …). La franja 61–75 entra en la parte 5.
+# franja de nivel del plano -> índice de Data.TIERS (0 = Nv 1–15 … 4 = Nv 61–75)
 func zone_tier(x: float, z: float) -> int:
 	var t: int = tb[cj_of(z) * W + ci_of(x)]
-	return clampi(t - 3, 0, 3)
+	return clampi(t - 3, 0, 4)
+
+# región política (zonas.png): 1 Corazón del Imperio · 2 Frente del Abismo · 3 Frente de los Volcanes (0 = mar o afuera)
+const REGION_NAMES = {1: "Corazón del Imperio", 2: "Frente del Abismo", 3: "Frente de los Volcanes"}
+func region_at(x: float, z: float) -> int:
+	return zb[cj_of(z) * W + ci_of(x)]
 
 # bioma del juego (como las regiones de Hyrule): define flora, vetas y decoración
 static func biome_at(x: float, z: float) -> String:
