@@ -10,6 +10,7 @@
 extends SceneTree
 
 const Terrain = preload("res://scripts/terrain.gd")
+const Trazados = preload("res://herramientas/trazados.gd")
 const PLANO := "res://diseño/imperio/"
 const W := Terrain.W
 const HN := Terrain.HN
@@ -183,6 +184,120 @@ func _initialize() -> void:
 					hts[k] = lerp(hts[k], hc, smoothstep(R + 45.0, R, d))
 		print("meseta de %s a %.1f m" % [c.nombre, hc])
 
+	# 4b) ríos y caminos (parte 2): del dibujo a líneas, cauces con el agua a su altura,
+	#     caminos aplanados y puentes donde un camino cruza un río
+	var tz = Trazados.new(pw, ph)
+	var rorig: PackedByteArray = tz.mask_from(Image.load_from_file(ProjectSettings.globalize_path(PLANO + "rios.png")).get_data())
+	var rmask: PackedByteArray = tz.dilate(rorig, 1)
+	rmask = tz.drop_small(rmask, 12)
+	rmask = tz.thin(rmask)
+	var rpaths: Array = tz.clean_paths(tz.trace(rmask), 6, 5)
+	var cmask: PackedByteArray = tz.mask_from(Image.load_from_file(ProjectSettings.globalize_path(PLANO + "caminos.png")).get_data())
+	cmask = tz.remove_outside(cmask, bpx, 2)  # el borde con el Abismo y los textos del mapa caen afuera
+	cmask = tz.dilate(cmask, 3)               # une los trazos punteados
+	cmask = tz.drop_small(cmask, 150)
+	cmask = tz.thin(cmask)
+	var cpaths: Array = tz.clean_paths(tz.trace(cmask), 14, 12)
+	var cjun: Array = tz.junctions(cpaths)
+	print("trazados: %d tramos de río, %d de camino, %d cruces · %d ms" % [rpaths.size(), cpaths.size(), cjun.size(), Time.get_ticks_msec() - t0])
+
+	var rdist := PackedFloat32Array()
+	rdist.resize(n)
+	rdist.fill(1.0e6)
+	var rhw := PackedFloat32Array()
+	rhw.resize(n)
+	var rlev := PackedFloat32Array()
+	rlev.resize(n)
+	var cdist := PackedFloat32Array()
+	cdist.resize(n)
+	cdist.fill(1.0e6)
+	# ríos: ancho según el grosor del dibujo, y el agua baja siempre hacia la desembocadura
+	var rivers := []
+	for p in rpaths:
+		var thick := 0.0
+		var cnt := 0
+		for s in range(0, p.size(), 3):
+			var x: int = p[s] % pw
+			var y: int = p[s] / pw
+			for dy in range(-2, 3):
+				for dx in range(-2, 3):
+					thick += rorig[clampi(y + dy, 0, ph - 1) * pw + clampi(x + dx, 0, pw - 1)]
+			cnt += 1
+		var hw: float = clamp(thick / max(1, cnt) / 5.0 * Terrain.MPP * 0.5 + 2.0, 3.0, 9.0)
+		var pts: PackedVector2Array = px_to_world(tz.to_points(p, 0.8))
+		var gs := PackedFloat32Array()
+		for q in pts:
+			gs.append(avg_h(hts, q, 3))
+		if gs[0] < gs[-1]:
+			pts.reverse()
+			gs.reverse()
+		var lev := PackedFloat32Array()
+		var cur := INF
+		for g in gs:
+			cur = min(cur, g - 1.2)
+			lev.append(max(cur, 0.0))
+		rivers.append({"pts": pts, "lev": lev, "hw": hw})
+		for i in pts.size() - 1:
+			for u in raster_seg(pts[i], pts[i + 1], hw + 12.0, rdist):
+				var k: int = u[0]
+				rdist[k] = u[1]
+				rhw[k] = hw
+				rlev[k] = lerp(lev[i], lev[i + 1], u[2])
+	var roads := []
+	for p in cpaths:
+		var pts: PackedVector2Array = px_to_world(tz.to_points(p, 1.0))
+		roads.append(pts)
+		for i in pts.size() - 1:
+			for u in raster_seg(pts[i], pts[i + 1], 10.0, cdist):
+				cdist[u[0]] = u[1]
+	# tallar los cauces
+	var wl := PackedFloat32Array()
+	wl.resize(n)
+	for k in n:
+		var d: float = rdist[k]
+		if d > 40.0:
+			continue
+		var hw: float = rhw[k]
+		var lv: float = rlev[k]
+		if d < hw + 12.0 and hts[k] > 0.0:
+			if d < hw:
+				hts[k] = min(hts[k], lerp(lv - 1.1, lv - 0.2, smoothstep(hw * 0.4, hw, d)))
+			else:
+				hts[k] = min(hts[k], lerp(lv + 0.3, hts[k], smoothstep(hw, hw + 12.0, d)))
+		if d < hw + 2.0 and lv > 0.05:
+			wl[k] = lv
+	# aplanar los caminos (menos donde cruzan un río: ahí va el puente)
+	var smooth_h := blur(hts, 3)
+	for k in n:
+		var d: float = cdist[k]
+		if d > 8.0 or hts[k] < 0.3 or rdist[k] < rhw[k] + 4.0:
+			continue
+		hts[k] = lerp(hts[k], max(smooth_h[k], 0.4), smoothstep(8.0, 3.0, d) * 0.85)
+	# puentes: donde un tramo de camino cruza un tramo de río
+	var bridges := []
+	for rd in roads:
+		for i in rd.size() - 1:
+			for rv in rivers:
+				var rp: PackedVector2Array = rv.pts
+				for j in rp.size() - 1:
+					var q = Geometry2D.segment_intersects_segment(rd[i], rd[i + 1], rp[j], rp[j + 1])
+					if q == null:
+						continue
+					# donde el camino va casi paralelo al río (en el plano corren pegados) no hay cruce de verdad
+					if abs((rd[i + 1] - rd[i]).normalized().dot((rp[j + 1] - rp[j]).normalized())) > 0.8:
+						continue
+					var dup := false
+					for b in bridges:
+						if Vector2(b.x, b.z).distance_to(q) < 25.0:
+							dup = true
+					if dup:
+						continue
+					var t: float = (q - rp[j]).length() / max(0.01, (rp[j + 1] - rp[j]).length())
+					var dir: Vector2 = (rd[i + 1] - rd[i]).normalized()
+					bridges.append({"x": snapped(q.x, 0.1), "z": snapped(q.y, 0.1), "dx": snapped(dir.x, 0.001), "dz": snapped(dir.y, 0.001),
+						"ancho_rio": snapped(rv.hw, 0.1), "nivel": snapped(lerp(rv.lev[j], rv.lev[j + 1], t), 0.01)})
+	print("ríos tallados, caminos aplanados, %d puentes · %d ms" % [bridges.size(), Time.get_ticks_msec() - t0])
+
 	# 5) color del suelo: el del bioma + roca en pendientes, nieve arriba, arena en la orilla
 	var rgb := PackedByteArray()
 	rgb.resize(n * 3)
@@ -213,6 +328,10 @@ func _initialize() -> void:
 			var b: int = bio[k]
 			if b == 0:
 				c = sand.lerp(Color("#3e5f66"), smoothstep(-0.5, -10.0, h))     # fondo del mar
+			elif rdist[k] < rhw[k]:
+				c = c.lerp(Color("#6e6a50").lerp(Color("#7d7660"), v), 0.75)     # lecho del río
+			elif cdist[k] < 3.6:
+				c = c.lerp(Color("#b99b6b").lerp(Color("#a8875a"), v), smoothstep(3.6, 1.8, cdist[k]) * 0.9)   # camino de tierra
 			else:
 				c = c.lerp(rock.lerp(rock2, v), smoothstep(0.55, 1.1, s))
 				if h > 70.0:
@@ -231,21 +350,94 @@ func _initialize() -> void:
 		hts[k] = round(hts[k] * 100.0) / 100.0
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(Terrain.DATA_PATH.get_base_dir()))
 	var f := FileAccess.open_compressed(Terrain.DATA_PATH, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
-	f.store_buffer("IMP2".to_ascii_buffer())
+	# distancia (en metros, hasta 255) al camino y al centro del río más cercanos
+	var rd8 := PackedByteArray()
+	rd8.resize(n)
+	var rv8 := PackedByteArray()
+	rv8.resize(n)
+	for k in n:
+		rd8[k] = clampi(int(round(cdist[k])), 0, 255)
+		rv8[k] = clampi(int(round(rdist[k])), 0, 255)
+	f.store_buffer("IMP3".to_ascii_buffer())
 	f.store_32(W)
 	f.store_32(HN)
 	f.store_buffer(hts.to_byte_array())
 	f.store_buffer(rgb)
 	f.store_buffer(bio)
 	f.store_buffer(tier)
+	f.store_buffer(rd8)
+	f.store_buffer(rv8)
+	f.store_buffer(wl.to_byte_array())
 	f.close()
-	print("guardado %s en %d ms" % [Terrain.DATA_PATH, Time.get_ticks_msec() - t0])
+	# las líneas de caminos y ríos, los cruces y los puentes (para viajeros, carteles, puertas y puentes)
+	var trz := {"caminos": [], "cruces": [], "rios": [], "puentes": bridges}
+	for rd in roads:
+		var a := []
+		for q in rd:
+			a.append([snapped(q.x, 0.1), snapped(q.y, 0.1)])
+		trz.caminos.append(a)
+	for e in cjun:
+		var q: Vector2 = px_to_world(PackedVector2Array([Vector2(e % pw + 0.5, e / pw + 0.5)]))[0]
+		trz.cruces.append([snapped(q.x, 0.1), snapped(q.y, 0.1)])
+	for rv in rivers:
+		var a := []
+		for i in rv.pts.size():
+			a.append([snapped(rv.pts[i].x, 0.1), snapped(rv.pts[i].y, 0.1), snapped(rv.lev[i], 0.01)])
+		trz.rios.append({"ancho": snapped(rv.hw, 0.1), "pts": a})
+	var jf := FileAccess.open(Terrain.TRAZADOS_PATH, FileAccess.WRITE)
+	jf.store_string(JSON.stringify(trz))
+	jf.close()
+	print("guardado %s y %s en %d ms" % [Terrain.DATA_PATH, Terrain.TRAZADOS_PATH, Time.get_ticks_msec() - t0])
 
 	var args := OS.get_cmdline_user_args()
 	var vi := args.find("--vista")
 	if vi >= 0 and vi + 1 < args.size():
-		save_preview(args[vi + 1], hts, rgb)
+		var lines := []
+		for rd in roads:
+			lines.append([rd, Color("#f2cc60")])
+		for rv in rivers:
+			lines.append([rv.pts, Color("#5fd3ff")])
+		save_preview(args[vi + 1], hts, rgb, lines, bridges)
 	quit(0)
+
+# píxeles del plano -> metros del juego (Lumen en 0, 0)
+func px_to_world(pts: PackedVector2Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for p in pts:
+		out.append(Vector2((p.x - Terrain.ORIGIN_X) * Terrain.MPP, (p.y - Terrain.ORIGIN_Z) * Terrain.MPP))
+	return out
+
+# altura promedio alrededor de un punto (r celdas para cada lado)
+func avg_h(hts: PackedFloat32Array, q: Vector2, r: int) -> float:
+	var ci := int(round((q.x - Terrain.X0) / Terrain.RES))
+	var cj := int(round((q.y - Terrain.Z0) / Terrain.RES))
+	var s := 0.0
+	var c := 0
+	for j in range(cj - r, cj + r + 1):
+		for i in range(ci - r, ci + r + 1):
+			if i >= 0 and j >= 0 and i < W and j < HN:
+				s += hts[j * W + i]
+				c += 1
+	return s / max(1, c)
+
+# celdas cerca del tramo a-b que quedan más cerca que lo anotado en dist: [celda, distancia, posición en el tramo 0..1]
+func raster_seg(a: Vector2, b: Vector2, reach: float, dist: PackedFloat32Array) -> Array:
+	var out := []
+	var i0 := maxi(0, int(floor((min(a.x, b.x) - reach - Terrain.X0) / Terrain.RES)))
+	var i1 := mini(W - 1, int(ceil((max(a.x, b.x) + reach - Terrain.X0) / Terrain.RES)))
+	var j0 := maxi(0, int(floor((min(a.y, b.y) - reach - Terrain.Z0) / Terrain.RES)))
+	var j1 := mini(HN - 1, int(ceil((max(a.y, b.y) + reach - Terrain.Z0) / Terrain.RES)))
+	var ab := b - a
+	var l2: float = max(0.0001, ab.length_squared())
+	for j in range(j0, j1 + 1):
+		for i in range(i0, i1 + 1):
+			var p := Vector2(Terrain.X0 + i * Terrain.RES, Terrain.Z0 + j * Terrain.RES)
+			var t: float = clamp((p - a).dot(ab) / l2, 0.0, 1.0)
+			var d := p.distance_to(a + ab * t)
+			var k := j * W + i
+			if d < reach and d < dist[k]:
+				out.append([k, d, t])
+	return out
 
 # suavizado rápido: achica la imagen a la mitad varias veces (promediando) y la vuelve a agrandar
 func blur(arr: PackedFloat32Array, levels: int, fmt := Image.FORMAT_RF) -> PackedFloat32Array:
@@ -312,7 +504,7 @@ func nearest_tier(npx: PackedByteArray, pw: int, ph: int, i: int, j: int) -> int
 	return 3
 
 # imagen de control: colores con el mar en azul y sombreado del relieve
-func save_preview(path: String, hts: PackedFloat32Array, rgb: PackedByteArray) -> void:
+func save_preview(path: String, hts: PackedFloat32Array, rgb: PackedByteArray, lines := [], bridges := []) -> void:
 	var img := Image.create(W, HN, false, Image.FORMAT_RGB8)
 	var light := Vector3(-1, 1.4, -0.8).normalized()
 	for j in HN:
@@ -328,5 +520,22 @@ func save_preview(path: String, hts: PackedFloat32Array, rgb: PackedByteArray) -
 				var nrm := Vector3(-dx / 8.0, 1.0, -dz / 8.0).normalized()
 				c = c * (0.55 + 0.6 * clamp(nrm.dot(light), 0.0, 1.0))
 			img.set_pixel(i, j, c)
+	var to_px := func(q: Vector2) -> Vector2:
+		return Vector2((q.x - Terrain.X0) / Terrain.RES, (q.y - Terrain.Z0) / Terrain.RES)
+	for ln in lines:
+		var pts: PackedVector2Array = ln[0]
+		for i in pts.size() - 1:
+			var a: Vector2 = to_px.call(pts[i])
+			var b: Vector2 = to_px.call(pts[i + 1])
+			var steps := int(a.distance_to(b)) + 1
+			for s in steps + 1:
+				var q := a.lerp(b, float(s) / steps)
+				if q.x >= 0 and q.y >= 0 and q.x < W and q.y < HN:
+					img.set_pixel(int(q.x), int(q.y), ln[1])
+	for b in bridges:
+		var q: Vector2 = to_px.call(Vector2(b.x, b.z))
+		for dy in range(-3, 4):
+			for dx in range(-3, 4):
+				img.set_pixel(clampi(int(q.x) + dx, 0, W - 1), clampi(int(q.y) + dy, 0, HN - 1), Color("#ff4040"))
 	img.save_png(path)
 	print("vista guardada en ", path)

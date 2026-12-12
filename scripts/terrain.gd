@@ -7,6 +7,7 @@
 extends RefCounted
 
 const DATA_PATH := "res://assets/imperio/mundo.bin"
+const TRAZADOS_PATH := "res://assets/imperio/trazados.json"   # caminos, ríos, cruces y puentes
 const MPP := 5.1546                 # metros por píxel del plano (1200 × 840 px)
 const ORIGIN_X := 979.0             # píxel de Lumen en el plano
 const ORIGIN_Z := 474.2
@@ -46,24 +47,21 @@ const GAME_BIOME = {0: "mar", 1: "frontera", 2: "frontera", 3: "pradera", 4: "bo
 const BIOME_NAMES = {0: "Mar", 1: "Tierras Salvajes", 2: "Abismo", 3: "Praderas de la Luz", 4: "Bosque templado",
 	5: "Taiga", 6: "Tundra", 7: "Glaciar", 8: "Desierto", 9: "Humedal", 10: "Cañadón"}
 
-# caminos de la demo vieja (salen de Lumen). Se recortan donde llegan al mar o a la frontera;
-# los caminos del plano entran en la parte 2.
-const OLD_ROADS = [
-	[Vector2(0, 0), Vector2(-30, -110), Vector2(-85, -210), Vector2(-125, -320), Vector2(-135, -480)],
-	[Vector2(0, 0), Vector2(120, -30), Vector2(230, -40), Vector2(360, -70), Vector2(500, -90)],
-	[Vector2(0, 0), Vector2(-150, 25), Vector2(-280, 50), Vector2(-500, 70)],
-	[Vector2(0, 0), Vector2(25, 150), Vector2(10, 300), Vector2(0, 500)],
-]
-static var ROADS: Array = []
-static var CROSSINGS: Array = []     # dónde un camino cruza un río (puentes): llega con la parte 2
-static var inst = null               # el terreno cargado (para las consultas estáticas)
+# caminos, ríos, cruces y puentes del plano (de assets/imperio/trazados.json)
+static var ROADS: Array = []          # cada camino: Array de Vector2
+static var JUNCTIONS: Array = []      # cruces de caminos (Vector2)
+static var BRIDGES: Array = []        # {"c": Vector2, "dir": Vector2, "river_hw": float, "level": float}
+static var inst = null                # el terreno cargado (para las consultas estáticas)
 
-var road_box := Rect2()              # caja que contiene todos los caminos (más 50 m)
 var hf := PackedFloat32Array()       # altura de cada celda
 var cb := PackedByteArray()          # color del suelo (RGB)
 var bb := PackedByteArray()          # bioma
 var tb := PackedByteArray()          # franja de nivel del plano (3 = 1–15 … 7 = 61–75)
+var rd := PackedByteArray()          # distancia al camino más cercano (m, hasta 255)
+var rv := PackedByteArray()          # distancia al centro del río más cercano (m, hasta 255)
+var wl := PackedFloat32Array()       # altura del agua del río (0 = sin río: ahí manda el mar)
 var noise2 := FastNoiseLite.new()
+var water_mat: Material
 
 # malla por pedazos
 var parent: Node3D
@@ -78,14 +76,8 @@ func _init() -> void:
 	noise2.frequency = 0.02
 	noise2.fractal_octaves = 2
 	load_data()
+	load_trazados()
 	inst = self
-	ROADS = clip_roads()
-	for r in ROADS:
-		for q in r:
-			if road_box.size == Vector2.ZERO:
-				road_box = Rect2(q, Vector2.ZERO)
-			road_box = road_box.expand(q)
-	road_box = road_box.grow(50.0)
 
 func load_data() -> void:
 	var n := W * HN
@@ -96,16 +88,43 @@ func load_data() -> void:
 		cb.resize(n * 3)
 		bb.resize(n)
 		tb.resize(n)
+		rd.resize(n)
+		rd.fill(255)
+		rv.resize(n)
+		rv.fill(255)
+		wl.resize(n)
 		return
 	var magic := f.get_buffer(4).get_string_from_ascii()
 	var w := f.get_32()
 	var h := f.get_32()
-	if magic != "IMP2" or w != W or h != HN:
+	if magic != "IMP3" or w != W or h != HN:
 		push_error("%s no coincide con terrain.gd: volvé a generarlo" % DATA_PATH)
 	hf = f.get_buffer(n * 4).to_float32_array()
 	cb = f.get_buffer(n * 3)
 	bb = f.get_buffer(n)
 	tb = f.get_buffer(n)
+	rd = f.get_buffer(n)
+	rv = f.get_buffer(n)
+	wl = f.get_buffer(n * 4).to_float32_array()
+
+func load_trazados() -> void:
+	ROADS = []
+	JUNCTIONS = []
+	BRIDGES = []
+	var data = JSON.parse_string(FileAccess.get_file_as_string(TRAZADOS_PATH))
+	if typeof(data) != TYPE_DICTIONARY:
+		push_error("Falta %s: corré herramientas/generar_imperio.gd" % TRAZADOS_PATH)
+		return
+	for c in data.caminos:
+		var pts := []
+		for q in c:
+			pts.append(Vector2(q[0], q[1]))
+		if pts.size() >= 2:
+			ROADS.append(pts)
+	for q in data.cruces:
+		JUNCTIONS.append(Vector2(q[0], q[1]))
+	for b in data.puentes:
+		BRIDGES.append({"c": Vector2(b.x, b.z), "dir": Vector2(b.dx, b.dz).normalized(), "river_hw": float(b.ancho_rio), "level": float(b.nivel)})
 
 # ----------------------------------------------------------------- consultas
 func hc(i: int, j: int) -> float:
@@ -133,7 +152,11 @@ func height(x: float, z: float) -> float:
 	return lerp(lerp(a, b, tx), lerp(c, d, tx), tz)
 
 func ground(x: float, z: float) -> float:
-	return max(height(x, z), WATER)
+	return max(height(x, z), water_at(x, z))
+
+# altura del agua en un punto: la de un río si hay, si no el nivel del mar
+func water_at(x: float, z: float) -> float:
+	return max(WATER, wl[cj_of(z) * W + ci_of(x)])
 
 # pendiente en la celda más cercana (subida por metro)
 func slope(x: float, z: float) -> float:
@@ -202,47 +225,33 @@ static func poly_dist(p: Vector2, pts: Array) -> float:
 		d = min(d, seg_dist(p, pts[i], pts[i + 1]))
 	return d
 
-func clip_roads() -> Array:
-	var out := []
-	for road in OLD_ROADS:
-		var pts := [road[0]]
-		var done := false
-		for i in road.size() - 1:
-			var a: Vector2 = road[i]
-			var b: Vector2 = road[i + 1]
-			var L := a.distance_to(b)
-			var k := 4.0
-			while k <= L:
-				var q := a.lerp(b, k / L)
-				if height(q.x, q.y) < 0.6 or is_foreign(q.x, q.y):
-					pts.append(a.lerp(b, max(0.0, k - 8.0) / L))
-					done = true
-					break
-				k += 4.0
-			if done:
-				break
-			pts.append(b)
-		if pts.size() >= 2 and (pts[-1] as Vector2).distance_to(pts[0]) > 20.0:
-			out.append(pts)
-	return out
-
-# distancia al camino más cercano. Lejos de todos los caminos devuelve 50 (alcanza para las consultas
-# del juego, que preguntan si algo está a pocos metros) sin recorrer los tramos.
+# distancia (m) al camino más cercano y al centro del río más cercano; vienen horneadas cada 4 m
 func road_dist(p: Vector2) -> float:
-	if ROADS.is_empty() or not road_box.has_point(p):
-		return 50.0
-	var d := INF
-	for r in ROADS:
-		d = min(d, poly_dist(p, r))
-	return d
+	return rd[cj_of(p.y) * W + ci_of(p.x)]
 
-func river_dist(_p: Vector2) -> float:
-	return INF                       # los ríos del plano entran en la parte 2
+func river_dist(p: Vector2) -> float:
+	return rv[cj_of(p.y) * W + ci_of(p.x)]
+
+# ángulos (como atan2(x, z)) por donde los caminos cruzan un círculo: ahí van las puertas de una muralla
+static func road_exits(center: Vector2, r: float) -> Array:
+	var out := []
+	for road in ROADS:
+		for i in road.size() - 1:
+			var a: Vector2 = road[i] - center
+			var b: Vector2 = road[i + 1] - center
+			if (a.length() - r) * (b.length() - r) > 0.0:
+				continue
+			var t: float = (r - a.length()) / max(0.001, b.length() - a.length())
+			var q: Vector2 = a.lerp(b, clamp(t, 0.0, 1.0))
+			out.append(atan2(q.x, q.y))
+	return out
 
 # ----------------------------------------------------------------- dónde poner árboles
 func tree_density(x: float, z: float) -> float:
 	var h := height(x, z)
 	if h < 1.2 or h > 95.0 or slope(x, z) > 0.9:
+		return 0.0
+	if road_dist(Vector2(x, z)) < 6.0 or river_dist(Vector2(x, z)) < 12.0:
 		return 0.0
 	var clumps: float = clamp(noise2.get_noise_2d(x * 0.6, z * 0.6) * 1.5 + 0.2, 0.0, 1.0)
 	match braw(x, z):
@@ -259,9 +268,10 @@ func tree_density(x: float, z: float) -> float:
 	return 0.0                       # tundra, glaciar, desierto, Cañadón y Abismo: sin árboles
 
 # ----------------------------------------------------------------- malla por pedazos
-func setup_render(p: Node3D, m: Material) -> void:
+func setup_render(p: Node3D, m: Material, wm: Material) -> void:
 	parent = p
 	mat = m
+	water_mat = wm
 	horizon = make_horizon()
 	parent.add_child(horizon)
 
@@ -401,6 +411,71 @@ func make_chunk(ci: int, cj: int, s: int) -> MeshInstance3D:
 	mi.mesh = grid_mesh(axis(i0, mini(i0 + CHUNK, W - 1), s), axis(j0, mini(j0 + CHUNK, HN - 1), s), s, 1.5 + s * 1.5, 0.0)
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if s == 1 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var water := river_water(i0, j0, s)
+	if water:
+		mi.add_child(water)
+	return mi
+
+# superficie del agua de los ríos en un pedazo: una sola malla continua (los vértices se comparten,
+# así no quedan cortes entre celdas ni entre pedazos), a la altura del río en cada punto
+func river_water(i0: int, j0: int, s: int) -> MeshInstance3D:
+	var xs := axis(i0, mini(i0 + CHUNK, W - 1), s)
+	var zs := axis(j0, mini(j0 + CHUNK, HN - 1), s)
+	var nx := xs.size()
+	var nz := zs.size()
+	var lev := PackedFloat32Array()
+	lev.resize(nx * nz)
+	var any := false
+	for jj in nz:
+		for ii in nx:
+			var i: int = xs[ii]
+			var j: int = zs[jj]
+			var lv: float = wl[j * W + i]
+			if lv <= 0.05:                 # en la orilla, el agua toma la altura del río de al lado
+				for dj in [-1, 0, 1]:
+					for di in [-1, 0, 1]:
+						lv = max(lv, wl[clampi(j + dj * s, 0, HN - 1) * W + clampi(i + di * s, 0, W - 1)])
+			lev[jj * nx + ii] = lv
+			if lv > 0.05:
+				any = true
+	if not any:
+		return null
+	var verts := PackedVector3Array()
+	var idx := PackedInt32Array()
+	var vid := PackedInt32Array()
+	vid.resize(nx * nz)
+	vid.fill(-1)
+	for jj in nz - 1:
+		for ii in nx - 1:
+			var a := jj * nx + ii
+			var corners := [a, a + 1, a + nx, a + nx + 1]
+			var wet := false
+			for c in corners:
+				if wl[zs[c / nx] * W + xs[c % nx]] > 0.05:
+					wet = true
+			if not wet:
+				continue
+			for c in corners:
+				if vid[c] < 0:
+					vid[c] = verts.size()
+					verts.append(Vector3(X0 + xs[c % nx] * RES, lev[c], Z0 + zs[c / nx] * RES))
+			idx.append_array([vid[a], vid[a + 1], vid[a + nx], vid[a + 1], vid[a + nx + 1], vid[a + nx]])
+	if idx.is_empty():
+		return null
+	var norms := PackedVector3Array()
+	norms.resize(verts.size())
+	norms.fill(Vector3.UP)
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = norms
+	arr[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var mi := MeshInstance3D.new()
+	mi.mesh = m
+	mi.material_override = water_mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi
 
 # relieve grueso de todo el reino (cada 64 m) para ver las montañas a lo lejos

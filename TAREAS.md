@@ -57,8 +57,9 @@ David diseñó el plano completo del reino. Los datos están en `diseño/imperio
 5. Campamentos y franjas.
 
 Después de cada parte, mostrale a David una captura y esperá su OK antes de seguir.
-- [x] 1 · [ ] 2 · [ ] 3 · [ ] 4 · [ ] 5
+- [x] 1 · [x] 2 · [ ] 3 · [ ] 4 · [ ] 5
   - Parte 1: relieve, costa y biomas del plano horneados en `assets/imperio/mundo.bin` (`herramientas/generar_imperio.gd`); terreno, árboles, flora, vetas y pasto por pedazos alrededor de la cámara; frontera cerrada con carteles; minimapa del reino; Sapientia en su lugar. Arranca en ~2 s (antes ~19 s) y anda ~30 % más fluido en la compu de David. Provisorio hasta las partes 2–5: los caminos, campamentos y lugares viejos siguen alrededor de Lumen (los que caían al mar se sacaron) y la franja de la zona ya sale de `niveles.png` (la 61–75 todavía se muestra como 46–60).
+  - Parte 2: ríos y caminos de `rios.png` y `caminos.png` pasados a líneas (`trazados.json`); cauces tallados con el agua a su altura, bajando hasta el mar; caminos de tierra aplanados; 10 puentes donde un camino cruza un río; puertas de Lumen y Sapientia hacia los caminos; carteles en los cruces con distancia a las ciudades; torres, posadas, fogatas y viajeros sobre los caminos nuevos. Ojo: en el plano el camino real corre pegado al río grande al oeste del centro, así que ahí no van puentes (solo donde lo cruza de verdad). Pendiente de "sin pantallas de carga": guardar también la ubicación de árboles y objetos, armar los pedazos en otro hilo y el fundido al teletransportarse.
 
 **Actualización del plano (11 de diciembre):** `diseño/imperio/lugares.json` se volvió a exportar del mapa de Azgaar con lo que David decidió después. Usá esta versión. El terreno (biomas, niveles, ríos y caminos) no cambió.
 - **Torre:** se movió al pie de las Cumbres, sobre Robledal (zona de nivel ~18), para que un jugador nuevo pueda subirla.
@@ -121,3 +122,7 @@ Reglas:
 - [ ] Subir gemas de nivel con catalizadores (pestaña Oficio → Joyero).
 - [ ] Pestañas Objetos clave y Apariencias en el menú.
 - [ ] Ciclo de día y noche (de noche los campamentos duermen más; los espectros solo salen de noche).
+
+## 4. Para después de terminar la tarea 0 (pedido de David)
+- [ ] Asesino con animaciones propias: probar la Universal Animation Library de Quaternius (CC0, https://quaternius.com/packs/universalanimationlibrary2.html) y armarlo con `herramientas/armar_heroe.gd`, como el Mago.
+- [ ] Planear la parte online: mirar godot-tiny-mmo (MIT) como ejemplo de arquitectura de MMO en Godot y Nakama para cuentas, PvP, rankings y chat. Revisar las licencias antes de usar código.

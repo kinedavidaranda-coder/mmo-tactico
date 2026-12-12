@@ -865,7 +865,7 @@ func H(x: float, z: float) -> float:
 	if not terrain:
 		return 0.0
 	var h: float = terrain.ground(x, z)
-	if h < 2.5 and not bridges.is_empty():
+	if not bridges.is_empty() and terrain.river_dist(Vector2(x, z)) < 40.0:
 		var bt := bridge_top(x, z)
 		if bt > h:
 			return bt
@@ -1035,16 +1035,16 @@ func build_world() -> void:
 	var tmat := ShaderMaterial.new()
 	tmat.shader = load("res://shaders/terreno.gdshader")
 	tmat.set_shader_parameter("detail", make_noise_tex(3, 0.05))
-	terrain.setup_render(world, tmat)
+	var wm := ShaderMaterial.new()
+	wm.shader = load("res://shaders/agua.gdshader")
+	wm.set_shader_parameter("ripples", make_noise_tex(9, 0.03))
+	terrain.setup_render(world, tmat, wm)       # el agua de los ríos va con cada pedazo del terreno
 	# agua: el mar rodea al reino (y llena los charcos del humedal)
 	var water := MeshInstance3D.new()
 	var wp := PlaneMesh.new()
 	wp.size = Vector2(Terrain.SIZE_X + 6000.0, Terrain.SIZE_Z + 6000.0)
 	water.mesh = wp
 	water.position = Vector3(Terrain.X0 + Terrain.SIZE_X / 2.0, 0.0, Terrain.Z0 + Terrain.SIZE_Z / 2.0)
-	var wm := ShaderMaterial.new()
-	wm.shader = load("res://shaders/agua.gdshader")
-	wm.set_shader_parameter("ripples", make_noise_tex(9, 0.03))
 	water.material_override = wm
 	water.position.y = Terrain.WATER
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1078,15 +1078,62 @@ func make_noise_tex(seed_: int, freq: float) -> NoiseTexture2D:
 	t.generate_mipmaps = true
 	return t
 
+# puertas de una ciudad: donde los caminos cruzan la muralla. Si ningún camino llega hasta
+# la muralla, se abre una puerta hacia el camino más cercano, para no quedar encerrado.
+func city_exits(c: Vector2, r: float) -> Array:
+	var exits: Array = Terrain.road_exits(c, r)
+	if exits.is_empty():
+		var best := Vector2.ZERO
+		var bd := INF
+		for road in Terrain.ROADS:
+			for q in road:
+				if (q as Vector2).distance_to(c) < bd:
+					bd = (q as Vector2).distance_to(c)
+					best = q
+		if bd < INF:
+			exits.append(atan2(best.x - c.x, best.y - c.y))
+		else:
+			exits.append(0.0)
+	return exits
+
+# lugares al costado de los caminos (posadas, torres, fogatas): cada `gap` metros como mínimo entre sí,
+# lejos de las ciudades y a más de 150 m de lo que ya se puso. Devuelve [punto, dirección del camino].
+var road_used: Array = []
+func road_spots(gap: float, max_n: int) -> Array:
+	var out := []
+	var avoid := road_used.duplicate()
+	for road in Terrain.ROADS:
+		for i in road.size() - 1:
+			var a: Vector2 = road[i]
+			var b: Vector2 = road[i + 1]
+			var L := a.distance_to(b)
+			var t := 0.0
+			while t < L and out.size() < max_n:
+				var q := a.lerp(b, t / L)
+				t += 40.0
+				if in_city(q.x, q.y, 220.0):
+					continue
+				var ok := true
+				for o in out:
+					if (o[0] as Vector2).distance_to(q) < gap:
+						ok = false
+						break
+				for o in avoid:
+					if (o[0] as Vector2).distance_to(q) < 150.0:
+						ok = false
+						break
+				if ok:
+					out.append([q, (b - a).normalized()])
+	road_used.append_array(out)
+	return out
+
 # Lumen, capital del Imperio: murallas blancas, techos azules y una ciudadela en el centro
 func build_capital() -> void:
 	var stone := Color("#e3dccb")
 	var roof := Color("#3d5f9e")
 	var gold := Color("#d9b04c")
 	var y0 := H(0, 0)
-	var exits := []
-	for r in Terrain.ROADS:
-		exits.append(atan2(r[1].x, r[1].y))
+	var exits := city_exits(Vector2.ZERO, SAFE_R)
 	var segs := 64
 	for k in segs:
 		var a := TAU * k / segs
@@ -1228,12 +1275,14 @@ func build_structures() -> void:
 	var wood := Color("#7a5634")
 	var roof := Color("#3d5f9e")
 	var straw := Color("#c9a94f")
-	# torres de vigía en los caminos
-	for spot in [Vector2(-50, -150), Vector2(150, -45), Vector2(-160, 35), Vector2(28, 190), Vector2(-115, -300), Vector2(330, -75)]:
-		var x: float = spot.x + 9.0
-		var z: float = spot.y + 6.0
-		if terrain.height(x, z) < 1.0:
-			continue                              # quedó en el mar (se reubica con los caminos, parte 2)
+	# torres de vigía al costado de los caminos
+	for sp in road_spots(700.0, 8):
+		var side := Vector2(-sp[1].y, sp[1].x)
+		var q: Vector2 = sp[0] + side * 12.0
+		var x: float = q.x
+		var z: float = q.y
+		if terrain.height(x, z) < 1.0 or terrain.river_dist(q) < 14.0:
+			continue
 		var y := H(x, z)
 		cyl(2.2, 2.6, 11.0, stone, Vector3(x, y + 5.5, z), world, 8)
 		cyl(0.01, 3.2, 3.5, roof, Vector3(x, y + 12.7, z), world, 8)
@@ -1327,7 +1376,7 @@ const CAMP_PLAN = [
 ]
 
 func site_ok(x: float, z: float, r: float) -> bool:
-	if in_city(x, z, 25.0) or terrain.road_dist(Vector2(x, z)) < 6.0 or terrain.river_dist(Vector2(x, z)) < 9.0:
+	if in_city(x, z, 25.0) or terrain.road_dist(Vector2(x, z)) < 6.0 or terrain.river_dist(Vector2(x, z)) < 14.0:
 		return false
 	if not terrain.in_bounds(x, z) or terrain.is_foreign(x, z):
 		return false
@@ -1517,14 +1566,7 @@ func build_sapientia() -> void:
 	var sand2 := Color("#c9ad7e")
 	var bronze := Color("#b8733a")
 	var glass := Color("#5fb3b0")
-	var exits := []
-	for road in Terrain.ROADS:
-		for i in road.size():
-			if road[i].distance_to(C) < R + 60.0:
-				var nb: Vector2 = road[i]
-				exits.append(atan2(nb.x - C.x, nb.y - C.y))
-	exits.append(atan2(-150.0 - C.x, 25.0 - C.y))     # hacia Lumen
-	exits.append(atan2(-280.0 - C.x, 50.0 - C.y))     # hacia el cañadón
+	var exits := city_exits(C, R)
 	# muralla baja con almenas de bronce
 	var segs := 56
 	for k in segs:
@@ -1926,9 +1968,14 @@ func build_points_of_interest() -> void:
 		beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		shrines.append({"name": "Santuario " + SHRINE_NAMES[i], "x": q.x, "z": q.y, "found": false, "orb": orb, "beam": beam})
 	# posadas en los caminos, con corral y caballos
-	var inns = [[Vector2(-50, -150), "Posada del Paso Norte"], [Vector2(150, -45), "Posada del Río"], [Vector2(28, 190), "Posada de los Campos"]]
+	var inn_names = ["Posada del Camino Real", "Posada del Río", "Posada del Viajero", "Posada de la Encrucijada"]
+	var inns := []
+	var inn_spots := road_spots(1300.0, inn_names.size())
+	for i in inn_spots.size():
+		var sp: Array = inn_spots[i]
+		inns.append([sp[0] + Vector2(-sp[1].y, sp[1].x) * 20.0, inn_names[i]])
 	for inn in inns:
-		var q: Vector2 = find_site(inn[0] + Vector2(16, 10), 9.0)
+		var q: Vector2 = find_site(inn[0], 9.0)
 		if q.x == INF:
 			continue
 		var y := H(q.x, q.y)
@@ -1956,23 +2003,18 @@ func build_points_of_interest() -> void:
 			horse.position = Vector3(hp.x, H(hp.x, hp.y), hp.y)
 			horse.rotation.y = r.randf() * TAU
 		pois.append({"name": inn[1], "x": q.x, "z": q.y, "r": 30.0})
-	# puentes donde los caminos cruzan el río
-	for cxp in Terrain.CROSSINGS:
-		var best: Vector2 = cxp
-		var dir := Vector2.ZERO
-		for road in Terrain.ROADS:
-			for i in road.size() - 1:
-				if Geometry2D.get_closest_point_to_segment(best, road[i], road[i + 1]).distance_to(best) < 0.5:
-					dir = (road[i + 1] - road[i]).normalized()
-		if dir == Vector2.ZERO:
-			continue
+	# puentes donde los caminos cruzan un río (vienen del plano)
+	for br in Terrain.BRIDGES:
+		var best: Vector2 = br.c
+		var dir: Vector2 = br.dir
 		var rot := atan2(dir.x, dir.y)
-		# largo: hasta que las dos orillas queden por encima del agua
-		var hl := 8.0
-		while hl < 26.0 and (terrain.height(best.x + dir.x * hl, best.y + dir.y * hl) < 1.0 or terrain.height(best.x - dir.x * hl, best.y - dir.y * hl) < 1.0):
+		# largo: hasta que las dos orillas queden por encima del agua del río
+		var lvl: float = max(float(br.level), Terrain.WATER)
+		var hl: float = max(8.0, float(br.river_hw) + 3.0)
+		while hl < 34.0 and (terrain.height(best.x + dir.x * hl, best.y + dir.y * hl) < lvl + 0.6 or terrain.height(best.x - dir.x * hl, best.y - dir.y * hl) < lvl + 0.6):
 			hl += 1.0
 		var y0: float = max(terrain.height(best.x + dir.x * hl, best.y + dir.y * hl), terrain.height(best.x - dir.x * hl, best.y - dir.y * hl))
-		y0 = max(y0, 1.2)
+		y0 = max(y0, lvl + 1.2)
 		var deck := box(Vector3(5.0, 0.5, hl * 2.0 + 1.0), Color("#8a6a45"), Vector3(best.x, y0, best.y), world)
 		deck.rotation.y = rot
 		bridges.append({"c": best, "dir": dir, "hl": hl + 0.5, "y": y0})
@@ -1985,28 +2027,28 @@ func build_points_of_interest() -> void:
 				var pp: Vector2 = side + dir * e
 				cyl(0.18, 0.18, y0 + 3.5, Color("#5b3a1e"), Vector3(pp.x, (y0 + 1.2 - 2.3) / 2.0, pp.y), world, 6)
 				e += 5.0
-	# carteles en los caminos con hacia dónde va cada uno
-	var signs = [[Vector2(-60, 12), "← Sapientia   Lumen →"], [Vector2(-14, -60), "↑ Cordillera   Lumen ↓"], [Vector2(65, 6), "← Lumen   Bosque del Este →"], [Vector2(4, 70), "↑ Lumen   Campos del Sur ↓"],
-		[Vector2(-300, 52), "← Cañadón   Sapientia →"]]
-	for sg in signs:
-		var q: Vector2 = sg[0]
-		var off := Vector2(4.0, 4.0)
-		q = free_spot(q + off, 0.8)
-		if terrain.height(q.x, q.y) < 0.8:
+	# carteles en los cruces de caminos: hacia dónde quedan las ciudades y a qué distancia
+	for jq in Terrain.JUNCTIONS:
+		var q: Vector2 = free_spot(jq + Vector2(5.0, 5.0), 0.8)
+		if terrain.height(q.x, q.y) < 0.8 or in_city(q.x, q.y, 30.0):
 			continue
+		var lines := []
+		for k in CITIES:
+			var to: Vector2 = CITIES[k].pos - q
+			lines.append("%s %s %.1f km" % [arrow_to(to), CITIES[k].name, to.length() / 1000.0])
 		var y := H(q.x, q.y)
-		cyl(0.12, 0.14, 2.6, Color("#5b3a1e"), Vector3(q.x, y + 1.3, q.y), world, 6)
-		var board := box(Vector3(2.6, 0.5, 0.1), Color("#a07a4e"), Vector3(q.x, y + 2.3, q.y), world)
+		cyl(0.12, 0.14, 2.8, Color("#5b3a1e"), Vector3(q.x, y + 1.4, q.y), world, 6)
+		box(Vector3(2.8, 0.75, 0.1), Color("#a07a4e"), Vector3(q.x, y + 2.4, q.y), world)
 		var lb := Label3D.new()
-		lb.text = sg[1]
-		lb.font_size = 40
+		lb.text = "\n".join(lines)
+		lb.font_size = 34
 		lb.pixel_size = 0.01
 		lb.modulate = Color("#2b1d10")
 		lb.outline_size = 0
-		lb.position = Vector3(q.x, y + 2.3, q.y + 0.07)
+		lb.position = Vector3(q.x, y + 2.4, q.y + 0.07)
 		world.add_child(lb)
 		var lb2: Label3D = lb.duplicate()
-		lb2.position = Vector3(q.x, y + 2.3, q.y - 0.07)
+		lb2.position = Vector3(q.x, y + 2.4, q.y - 0.07)
 		lb2.rotation.y = PI
 		world.add_child(lb2)
 	# arcos de piedra y columnas en el campo (puntos de referencia)
@@ -2025,11 +2067,10 @@ func build_points_of_interest() -> void:
 		top.rotation.y = a
 		var moss := box(Vector3(11.0, 0.4, 2.7), Color("#6f8f48"), Vector3(q.x, H(q.x, q.y) + hh + 1.45, q.y), world)
 		moss.rotation.y = a
-	# fogatas de viajeros con troncos para sentarse y una olla
-	for i in (6 if not Terrain.ROADS.is_empty() else 0):
-		var road: Array = Terrain.ROADS[i % Terrain.ROADS.size()]
-		var base: Vector2 = road[min(road.size() - 1, 1 + i / 4)].lerp(road[min(road.size() - 1, 2 + i / 4)], 0.5)
-		var q: Vector2 = find_site(base + Vector2(9, -7), 3.0)
+	# fogatas de viajeros al costado de los caminos, con troncos para sentarse y una olla
+	for sp in road_spots(900.0, 8):
+		var base: Vector2 = sp[0] + Vector2(sp[1].y, -sp[1].x) * 10.0
+		var q: Vector2 = find_site(base, 3.0)
 		if q.x == INF:
 			continue
 		var y := H(q.x, q.y)
@@ -2078,8 +2119,10 @@ func build_points_of_interest() -> void:
 		flocks.append({"node": fl, "spd": r.randf_range(0.25, 0.5) * (1.0 if r.randf() < 0.5 else -1.0)})
 	# viajeros que van y vienen por los caminos
 	var who = [["Mercader ambulante", Color("#8a5a3a")], ["Peregrina", Color("#d9d2bf")], ["Cartógrafo", Color("#3d5f9e")], ["Cazadora", Color("#4f6b3a")]]
-	for i in (who.size() if not Terrain.ROADS.is_empty() else 0):
-		var road: Array = Terrain.ROADS[i % Terrain.ROADS.size()]
+	var long_roads: Array = Terrain.ROADS.duplicate()
+	long_roads.sort_custom(func(a, b): return a.size() > b.size())     # los caminos con más tramos, que son los largos
+	for i in (who.size() if not long_roads.is_empty() else 0):
+		var road: Array = long_roads[i % long_roads.size()]
 		var nd := Node3D.new()
 		world.add_child(nd)
 		cyl(0.38, 0.45, 1.3, who[i][1], Vector3(0, 0.85, 0), nd, 8)
@@ -2088,6 +2131,12 @@ func build_points_of_interest() -> void:
 		if i == 0:
 			box(Vector3(0.8, 0.9, 0.5), Color("#6b4f33"), Vector3(0, 1.2, -0.45), nd)
 		travelers.append({"name": who[i][0], "road": road, "seg": 1, "t": 0.2, "dir": 1, "node": nd, "x": 0.0, "z": 0.0})
+
+# flecha según hacia dónde queda algo (el norte es arriba, como en el mapa)
+func arrow_to(v: Vector2) -> String:
+	if abs(v.x) > abs(v.y):
+		return "→" if v.x > 0 else "←"
+	return "↓" if v.y > 0 else "↑"
 
 func make_horse(hc: Color) -> Node3D:
 	var horse := Node3D.new()
@@ -2457,7 +2506,7 @@ func try_ore(cd: Dictionary, q: Vector2, r: RandomNumberGenerator) -> void:
 			break
 	var x := q.x
 	var z := q.y
-	if in_city(x, z, 15.0) or terrain.road_dist(q) < 4.0 or terrain.river_dist(q) < 5.0 or terrain.is_foreign(x, z):
+	if in_city(x, z, 15.0) or terrain.road_dist(q) < 4.0 or terrain.river_dist(q) < 12.0 or terrain.is_foreign(x, z):
 		return
 	if terrain.height(x, z) < 1.5 or blocked(x, z, 2.5):
 		return
@@ -4039,7 +4088,7 @@ func can_walk(x0: float, z0: float, x1: float, z1: float) -> bool:
 			toast("Frontera: %s · cerrada por ahora" % terrain.biome_name(x1, z1))
 		return false
 	var h1: float = terrain.height(x1, z1)
-	if h1 < Terrain.WATER - 1.2 and bridge_top(x1, z1) == -INF:
+	if h1 < terrain.water_at(x1, z1) - 1.2 and bridge_top(x1, z1) == -INF:
 		return false
 	var rise: float = H(x1, z1) - H(x0, z0)
 	var run: float = max(0.001, Vector2(x1 - x0, z1 - z0).length())
