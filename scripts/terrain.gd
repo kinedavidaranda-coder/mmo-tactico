@@ -8,6 +8,7 @@ extends RefCounted
 
 const DATA_PATH := "res://assets/imperio/mundo.bin"
 const TRAZADOS_PATH := "res://assets/imperio/trazados.json"   # caminos, ríos, cruces y puentes
+const LUGARES_PATH := "res://assets/imperio/lugares.json"     # lugares del plano con su posición en metros
 const MPP := 5.1546                 # metros por píxel del plano (1200 × 840 px)
 const ORIGIN_X := 979.0             # píxel de Lumen en el plano
 const ORIGIN_Z := 474.2

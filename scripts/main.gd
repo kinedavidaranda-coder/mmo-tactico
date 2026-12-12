@@ -19,6 +19,8 @@ const CITIES = {
 	"lumen": {"name": "Lumen", "pos": Vector2(0, 0), "r": 52.0, "spawn": Vector2(0, 6)},
 	"sapientia": {"name": "Sapientia", "pos": Vector2(-2544.8, -354.1), "r": 46.0, "spawn": Vector2(-2544.8, -336.1)},
 }
+const TOWN_R = 30.0                 # radio de cada pueblo (zona segura; igual que PUEBLO_R en el generador)
+var towns: Array = []               # pueblos del plano: {"name", "pos", "port", "quests"}
 const CELL = 2.0                    # tamaño de casillero de la grilla del mundo vivo
 const SAVE_PATH = "user://progreso.json"
 
@@ -525,7 +527,7 @@ func near_fire() -> bool:
 	return false
 
 func in_forge() -> bool:
-	return in_city(P.x, P.z)
+	return in_big_city(P.x, P.z)
 
 # cocina estilo BotW: hasta 5 ingredientes; el tipo que más hay le pone nombre,
 # los efectos se suman (dos efectos distintos se anulan) y la curación es la suma
@@ -852,20 +854,30 @@ func rank_mult(slot: String) -> float:
 func skill_cd(slot: String) -> float:
 	return float(weapon[slot].cd) * (1.0 - 0.04 * max(0, int(R()[slot]) - 1)) * (1.0 - min(0.4, gear.get("cdr", 0) / 100.0 + (0.15 if food_fx == "enfriamiento" else 0.0)))
 
-# ¿el punto está dentro de alguna ciudad (más un margen)?
+# ¿el punto está dentro de alguna ciudad o pueblo (más un margen)? Son zonas seguras.
 func in_city(x: float, z: float, margin := 0.0) -> bool:
+	return in_big_city(x, z, margin) or town_at(x, z, margin) != null
+
+# solo Lumen y Sapientia (ahí están la forja y los puntos de inicio)
+func in_big_city(x: float, z: float, margin := 0.0) -> bool:
 	for k in CITIES:
 		var c: Dictionary = CITIES[k]
 		if Vector2(x, z).distance_to(c.pos) < c.r + margin:
 			return true
 	return false
 
+func town_at(x: float, z: float, margin := 0.0):
+	for t in towns:
+		if Vector2(x, z).distance_to(t.pos) < TOWN_R + margin:
+			return t
+	return null
+
 # altura del suelo (o del agua) en un punto
 func H(x: float, z: float) -> float:
 	if not terrain:
 		return 0.0
 	var h: float = terrain.ground(x, z)
-	if not bridges.is_empty() and terrain.river_dist(Vector2(x, z)) < 40.0:
+	if not bridges.is_empty() and (h < 0.6 or terrain.river_dist(Vector2(x, z)) < 40.0):     # puentes y muelles
 		var bt := bridge_top(x, z)
 		if bt > h:
 			return bt
@@ -1049,8 +1061,10 @@ func build_world() -> void:
 	water.position.y = Terrain.WATER
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	world.add_child(water)
+	load_towns()
 	build_capital()
 	build_sapientia()
+	build_towns()
 	plan_camps()
 	build_structures()
 	build_points_of_interest()
@@ -1145,6 +1159,8 @@ func build_capital() -> void:
 			continue
 		var px := sin(a) * SAFE_R
 		var pz := cos(a) * SAFE_R
+		if terrain.height(px, pz) < 0.8:
+			continue                                # del lado del mar no hay muralla: ahí está el puerto
 		solid_box(Vector3(5.4, 5.0, 1.6), stone, Vector3(px, y0 + 2.5, pz), a)
 		if k % 8 == 0:
 			cyl(1.8, 2.0, 8.0, stone, Vector3(px, y0 + 4.0, pz), world, 10)
@@ -1175,7 +1191,7 @@ func build_capital() -> void:
 			continue
 		var w := r.randf_range(4.0, 6.5)
 		var hgt := r.randf_range(3.0, 5.0)
-		if blocked(x, z, w * 0.8):
+		if blocked(x, z, w * 0.8) or terrain.height(x, z) < 1.5:
 			continue
 		solid_box(Vector3(w, hgt, w * 0.8), stone.darkened(r.randf() * 0.12), Vector3(x, y0 + hgt / 2, z), a)
 		var rf := cyl(0.01, w * 0.78, 2.2, roof.lightened(r.randf() * 0.15), Vector3(x, y0 + hgt + 1.1, z), world, 4)
@@ -1189,6 +1205,229 @@ func build_capital() -> void:
 	ring.scale = Vector3(SAFE_R + 2.5, 0.05, SAFE_R + 2.5)
 	ring.position.y = y0 + 0.08
 	world.add_child(ring)
+	# Lumen es puerto sobre el Mar Interior: muelles, barcos y un faro
+	build_harbor(Vector2.ZERO, SAFE_R, true)
+
+# ----------------------------------------------------------------- pueblos y puertos
+# Los 7 pueblos del plano (assets/imperio/lugares.json): aldeas chicas de 4 a 8 casas con cerco,
+# fogata y pozo. Los puntos de misiones tienen tablón de encargos y mercader; los puertos, muelle y barcas.
+func load_towns() -> void:
+	towns.clear()
+	var data = JSON.parse_string(FileAccess.get_file_as_string(Terrain.LUGARES_PATH))
+	if typeof(data) != TYPE_DICTIONARY:
+		push_error("Falta %s: corré herramientas/generar_imperio.gd" % Terrain.LUGARES_PATH)
+		return
+	for p in data.get("pueblos", []):
+		towns.append({"name": String(p.nombre), "pos": Vector2(float(p.x), float(p.z)),
+			"port": bool(p.get("puerto", false)), "quests": bool(p.get("punto_de_misiones", false))})
+
+# estilo de las casas según la región: [pared, techo, techo plano (adobe)]
+func town_style(pos: Vector2) -> Array:
+	match Terrain.biome_at(pos.x, pos.y):
+		"desierto", "canadon":
+			return [Color("#d9b98a"), Color("#b98a5a"), true]
+		"bosque", "montana":
+			return [Color("#8a6440"), Color("#4f3a2a"), false]
+	return [Color("#e8dcc0"), Color("#9b4d2e"), false]
+
+func build_towns() -> void:
+	fence_xf.clear()
+	fence_col.clear()
+	for t in towns:
+		build_town(t)
+	finish_fences()
+	fence_xf.clear()                                 # los cercos que vienen después arman su propio MultiMesh
+	fence_col.clear()
+
+func build_town(t: Dictionary) -> void:
+	var c: Vector2 = t.pos
+	var r := RandomNumberGenerator.new()
+	r.seed = hash(t.name)
+	var style := town_style(c)
+	var y0 := H(c.x, c.y)
+	var exits: Array = city_exits(c, TOWN_R)      # si ningún camino llega, igual hay una entrada
+	# cerco rústico con entradas hacia los caminos
+	var segs := 18
+	for k in segs:
+		var a0 := TAU * k / segs
+		var a1 := TAU * (k + 1) / segs
+		var mid := (a0 + a1) / 2.0
+		var gap := false
+		for e in exits:
+			if abs(angle_difference(mid, e)) < 0.3:
+				gap = true
+		var p0 := c + Vector2(sin(a0), cos(a0)) * TOWN_R
+		var p1 := c + Vector2(sin(a1), cos(a1)) * TOWN_R
+		if gap or terrain.height(p0.x, p0.y) < 0.6 or terrain.height(p1.x, p1.y) < 0.6:
+			continue
+		if terrain.river_dist((p0 + p1) / 2.0) < 10.0:
+			continue                                 # donde pasa un río, el cerco se corta
+		fence_run(p0, p1, "rustico", r)
+	# fogata (se puede cocinar) y pozo en la plaza, en seco
+	var fire := town_spot(c, Vector2(3.5, -2.0), 2.5)
+	build_campfire(fire)
+	var well := town_spot(c, Vector2(-4.0, 3.0), 1.5)
+	cyl(1.1, 1.2, 1.0, Color("#9a9184"), Vector3(well.x, H(well.x, well.y) + 0.5, well.y), world, 10)
+	add_collider(well, Vector2(1.2, 1.2), 0.0)
+	for sgn in [-1.0, 1.0]:
+		cyl(0.08, 0.08, 2.2, Color("#5b3a1e"), Vector3(well.x + 0.9 * sgn, H(well.x, well.y) + 1.6, well.y), world, 6)
+	box(Vector3(2.4, 0.1, 1.4), style[1], Vector3(well.x, H(well.x, well.y) + 2.75, well.y), world)
+	# casas alrededor de la plaza
+	var want := r.randi_range(4, 8)
+	var placed := 0
+	var tries := 0
+	while placed < want and tries < 200:
+		tries += 1
+		var a := r.randf() * TAU
+		var d := r.randf_range(10.0, TOWN_R - 6.0)
+		var q := c + Vector2(sin(a), cos(a)) * d
+		if terrain.road_dist(q) < 5.0 or terrain.height(q.x, q.y) < 1.0 or terrain.river_dist(q) < 13.0 or blocked(q.x, q.y, 4.5):
+			continue
+		town_house(q, a + PI, r.randf_range(4.5, 6.5), r.randf_range(3.0, 4.2), style, r)
+		placed += 1
+	# punto de misiones: tablón de encargos y mercader
+	if t.quests:
+		var bq := town_spot(c, Vector2(-6.0, -6.0), 1.5)
+		notice_board(bq)
+		pois.append({"name": "Tablón de encargos (próximamente)", "x": bq.x, "z": bq.y, "r": 8.0})
+		var mq := town_spot(c, Vector2(7.0, 5.0), 2.5)
+		market_stall(mq, r)
+		pois.append({"name": "Mercader", "x": mq.x, "z": mq.y, "r": 10.0})
+	if t.port:
+		build_harbor(c, TOWN_R, false)
+	pois.append({"name": t.name, "x": c.x, "z": c.y, "r": TOWN_R + 15.0})
+
+# un lugar seco y libre cerca de la plaza (si el lugar pensado cae en el río, se busca alrededor)
+func town_spot(c: Vector2, off: Vector2, pad: float) -> Vector2:
+	for ring in range(0, 8):
+		for k in 8:
+			var q := c + off + Vector2(cos(TAU * k / 8.0), sin(TAU * k / 8.0)) * ring * 3.0
+			if terrain.river_dist(q) >= 10.0 and terrain.height(q.x, q.y) > 0.8 and not blocked(q.x, q.y, pad):
+				return q
+			if ring == 0:
+				break
+	return c + off
+
+func town_house(q: Vector2, a: float, w: float, hgt: float, style: Array, r: RandomNumberGenerator) -> void:
+	var y := H(q.x, q.y)
+	var wall: Color = style[0]
+	var roof: Color = style[1]
+	solid_box(Vector3(w, hgt, w * 0.8), wall.darkened(r.randf() * 0.12), Vector3(q.x, y + hgt / 2.0 - 0.1, q.y), a)
+	if style[2]:
+		box(Vector3(w + 0.3, 0.35, w * 0.8 + 0.3), roof, Vector3(q.x, y + hgt, q.y), world).rotation.y = a
+	else:
+		var rf := cyl(0.01, w * 0.78, 2.2, roof.lightened(r.randf() * 0.15), Vector3(q.x, y + hgt + 1.0, q.y), world, 4)
+		rf.rotation.y = a + PI / 4
+	var front := q + Vector2(sin(a), cos(a)) * (w * 0.4 + 0.06)
+	box(Vector3(0.9, 1.5, 0.1), Color("#4a3322"), Vector3(front.x, y + 0.75, front.y), world).rotation.y = a
+
+# fogata con piedras y troncos para sentarse (se puede cocinar)
+func build_campfire(q: Vector2) -> void:
+	var y := H(q.x, q.y)
+	for k in 7:
+		var a := TAU * k / 7.0
+		sphere(0.25, Color("#7d776c"), Vector3(q.x + cos(a) * 0.9, y + 0.1, q.y + sin(a) * 0.9), world)
+	var fl := sphere(0.45, Color("#ff9b50"), Vector3(q.x, y + 0.4, q.y), world)
+	fl.material_override = glow_mat(Color("#ff8a3a"), 1.8)
+	for sgn in [-1.0, 1.0]:
+		var lg: MeshInstance3D = cyl(0.25, 0.25, 2.0, Color("#6b4f33"), Vector3(q.x + 2.2 * sgn, y + 0.25, q.y), world, 6)
+		lg.rotation.x = PI / 2
+	pois.append({"name": "Fogata (se puede cocinar)", "x": q.x, "z": q.y, "r": 10.0})
+
+func notice_board(q: Vector2) -> void:
+	var y := H(q.x, q.y)
+	for sgn in [-1.0, 1.0]:
+		cyl(0.1, 0.12, 2.4, Color("#5b3a1e"), Vector3(q.x + 1.1 * sgn, y + 1.2, q.y), world, 6)
+	box(Vector3(2.4, 1.3, 0.12), Color("#a07a4e"), Vector3(q.x, y + 1.7, q.y), world)
+	for k in 4:
+		var paper := box(Vector3(0.45, 0.55, 0.02), Color("#efe6d0"), Vector3(q.x - 0.8 + k * 0.53, y + 1.7 + (0.15 if k % 2 == 0 else -0.12), q.y + 0.07), world)
+		paper.rotation.z = (k - 1.5) * 0.06
+	add_collider(q, Vector2(1.3, 0.3), 0.0)
+
+func market_stall(q: Vector2, r: RandomNumberGenerator) -> void:
+	var y := H(q.x, q.y)
+	for c in [Vector2(-1.4, -0.9), Vector2(1.4, -0.9), Vector2(-1.4, 0.9), Vector2(1.4, 0.9)]:
+		cyl(0.07, 0.07, 2.4, Color("#5b3a1e"), Vector3(q.x + c.x, y + 1.2, q.y + c.y), world, 6)
+	for k in 4:
+		box(Vector3(0.75, 0.08, 2.1), Color("#c0392b") if k % 2 == 0 else Color("#f2e6c8"), Vector3(q.x - 1.13 + k * 0.75, y + 2.45, q.y), world)
+	solid_box(Vector3(2.8, 0.9, 0.7), Color("#7a5634"), Vector3(q.x, y + 0.45, q.y + 0.6), 0.0)
+	for k in 5:
+		sphere(0.13, [Color("#e8822a"), Color("#7b3fb8"), Color("#9cc64a")][k % 3], Vector3(q.x - 1.0 + k * 0.5, y + 1.0, q.y + 0.6), world)
+	# el mercader, detrás del mostrador
+	var body := Node3D.new()
+	body.position = Vector3(q.x, y, q.y - 0.3)
+	world.add_child(body)
+	cyl(0.36, 0.42, 1.3, Color("#6b4a8a"), Vector3(0, 0.85, 0), body, 8)
+	sphere(0.28, Color("#d9a77c"), Vector3(0, 1.7, 0), body)
+	cyl(0.01, 0.42, 0.35, Color("#3d2a4a"), Vector3(0, 2.05, 0), body, 8)
+
+# puerto: muelles de madera que salen de la costa hacia el mar, barcas amarradas y, si es grande, un faro
+func build_harbor(c: Vector2, rad: float, big: bool) -> void:
+	# hacia dónde está el mar: promedio de las direcciones con agua alrededor
+	var sea := Vector2.ZERO
+	for k in 48:
+		var a := TAU * k / 48.0
+		var q := c + Vector2(sin(a), cos(a)) * (rad + 25.0)
+		if terrain.height(q.x, q.y) < 0.0:
+			sea += Vector2(sin(a), cos(a))
+	if sea.length() < 0.1:
+		return
+	var base_a := atan2(sea.x, sea.y)
+	var offs := [-0.45, 0.0, 0.45] if big else [0.0]
+	var r := RandomNumberGenerator.new()
+	r.seed = hash(c)
+	for i in offs.size():
+		var a: float = base_a + offs[i]
+		var dir := Vector2(sin(a), cos(a))
+		# la costa: el primer punto con agua yendo desde el centro hacia el mar
+		var coast := c
+		var dd := 0.0
+		while dd < rad + 120.0:
+			var q := c + dir * dd
+			if terrain.height(q.x, q.y) < 0.3:
+				coast = q
+				break
+			dd += 2.0
+		if coast == c:
+			continue
+		var L := 26.0 if big else 18.0
+		var mid := coast + dir * (L / 2.0 - 3.0)
+		var deck := box(Vector3(3.6, 0.4, L), Color("#8a6a45"), Vector3(mid.x, 1.0, mid.y), world)
+		deck.rotation.y = a
+		bridges.append({"c": mid, "dir": dir, "hl": L / 2.0, "y": 1.0})       # se camina por el muelle
+		var side := Vector2(dir.y, -dir.x)
+		var e := -L / 2.0 + 1.0
+		while e <= L / 2.0:
+			for sgn in [-1.0, 1.0]:
+				var pp: Vector2 = mid + dir * e + side * 1.6 * sgn
+				cyl(0.16, 0.16, 5.0, Color("#5b3a1e"), Vector3(pp.x, -1.3, pp.y), world, 6)
+			e += 4.0
+		# barcas amarradas a un costado
+		var bq: Vector2 = mid + side * (4.2 if i % 2 == 0 else -4.2) + dir * r.randf_range(-4.0, 4.0)
+		boat(bq, a, big and i == 1)
+		if big and i == 1:
+			var tip: Vector2 = coast + dir * (L - 2.0)
+			var tq: Vector2 = tip + side * 3.5
+			cyl(1.4, 1.8, 12.0, Color("#f2efe6"), Vector3(tq.x, 6.0, tq.y), world, 12)
+			cyl(1.55, 1.55, 1.2, Color("#c0392b"), Vector3(tq.x, 8.0, tq.y), world, 12)
+			var lamp := sphere(0.9, Color("#ffe8a0"), Vector3(tq.x, 12.8, tq.y), world)
+			lamp.material_override = glow_mat(Color("#ffd36a"), 2.2)
+			cyl(0.01, 1.6, 1.4, Color("#3d5f9e"), Vector3(tq.x, 14.2, tq.y), world, 12)
+			add_collider(tq, Vector2(1.8, 1.8), 0.0)
+			pois.append({"name": "Faro de Lumen", "x": tq.x, "z": tq.y, "r": 30.0})
+
+func boat(q: Vector2, a: float, sail: bool) -> void:
+	var nd := Node3D.new()
+	nd.position = Vector3(q.x, 0.15, q.y)
+	nd.rotation.y = a
+	world.add_child(nd)
+	box(Vector3(2.0, 0.8, 5.5), Color("#7a5634"), Vector3(0, 0.2, 0), nd)
+	box(Vector3(1.6, 0.1, 4.8), Color("#a07a4e"), Vector3(0, 0.62, 0), nd)
+	var bow := box(Vector3(1.4, 0.7, 1.4), Color("#7a5634"), Vector3(0, 0.25, 3.0), nd)
+	bow.rotation.y = PI / 4
+	if sail:
+		cyl(0.08, 0.1, 6.0, Color("#5b3a1e"), Vector3(0, 3.6, 0.3), nd, 6)
+		box(Vector3(0.05, 3.6, 2.6), Color("#f2ece0"), Vector3(0, 4.0, -0.4), nd)
 
 # ----------------------------------------------------------------- colisiones (muros y edificios)
 func add_collider(c: Vector2, half: Vector2, rot: float) -> void:
@@ -1425,6 +1664,9 @@ func zone_at(x: float, z: float) -> Dictionary:
 		for k in CITIES:
 			if Vector2(x, z).distance_to(CITIES[k].pos) < CITIES[k].r:
 				best = CITIES[k].name
+		var t = town_at(x, z)
+		if t != null:
+			best = t.name
 		return {"name": best, "tier": -1}
 	# bioma y franja salen del plano (niveles.png); la franja 61–75 se suma en la parte 5
 	return {"name": terrain.biome_name(x, z), "tier": terrain.zone_tier(x, z)}
@@ -5567,6 +5809,9 @@ func draw_minimap(font: Font) -> void:
 	for m in mobs:
 		if m.dead <= 0 and m.d.ai == "brute":
 			overlay.draw_circle(to_map.call(m.x, m.z), 3.5, Color("#f85149"))
+	for t in towns:
+		var tp: Vector2 = to_map.call(t.pos.x, t.pos.y)
+		overlay.draw_rect(Rect2(tp - Vector2(2, 2), Vector2(4, 4)), Color("#f2e6c8"))
 	for k in CITIES:
 		var cc: Dictionary = CITIES[k]
 		var c: Vector2 = to_map.call(cc.pos.x, cc.pos.y)

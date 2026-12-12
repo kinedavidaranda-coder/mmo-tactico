@@ -36,6 +36,7 @@ const COLOR_BIOMA = {
 const CANADON_PX := Vector2(300, 465)       # centro del Cañadón en el plano
 const CANADON_R := 165.0
 const CIUDADES = {"Lumen": 52.0, "Sapientia": 46.0}   # radio de la meseta plana (igual que CITIES en main.gd)
+const PUEBLO_R := 30.0                                 # radio de la meseta de cada pueblo (igual que TOWN_R en main.gd)
 
 var noise := FastNoiseLite.new()
 var noise2 := FastNoiseLite.new()
@@ -156,12 +157,10 @@ func _initialize() -> void:
 			hts[k] = h
 	print("altura: %d ms" % (Time.get_ticks_msec() - t0))
 
-	# 4) mesetas planas para las ciudades
+	# 4) mesetas planas para las ciudades y los pueblos
 	var lug = JSON.parse_string(FileAccess.get_file_as_string(PLANO + "lugares.json"))
-	for c in lug.ciudades:
-		if not CIUDADES.has(c.nombre):
-			continue
-		var R: float = CIUDADES[c.nombre]
+	for c in lug.ciudades + lug.pueblos:
+		var R: float = CIUDADES.get(c.nombre, PUEBLO_R)
 		var cx: float = (float(c.px[0]) - Terrain.ORIGIN_X) * Terrain.MPP
 		var cz: float = (float(c.px[1]) - Terrain.ORIGIN_Z) * Terrain.MPP
 		var ci := int(round((cx - Terrain.X0) / Terrain.RES))
@@ -387,6 +386,11 @@ func _initialize() -> void:
 	var jf := FileAccess.open(Terrain.TRAZADOS_PATH, FileAccess.WRITE)
 	jf.store_string(JSON.stringify(trz))
 	jf.close()
+	# los lugares del plano, con la posición ya en metros del juego ("x", "z"): ciudades, pueblos,
+	# mazmorras, torre, santuarios, campamentos, vetas, recursos, jefes y lugares extra
+	jf = FileAccess.open(Terrain.LUGARES_PATH, FileAccess.WRITE)
+	jf.store_string(JSON.stringify(add_world_pos(lug), " "))
+	jf.close()
 	print("guardado %s y %s en %d ms" % [Terrain.DATA_PATH, Terrain.TRAZADOS_PATH, Time.get_ticks_msec() - t0])
 
 	var args := OS.get_cmdline_user_args()
@@ -399,6 +403,23 @@ func _initialize() -> void:
 			lines.append([rv.pts, Color("#5fd3ff")])
 		save_preview(args[vi + 1], hts, rgb, lines, bridges)
 	quit(0)
+
+# a todo lo que tiene "px" en el plano le agrega "x" y "z" en metros del juego
+func add_world_pos(v):
+	if v is Dictionary:
+		var out := {}
+		for k in v:
+			out[k] = add_world_pos(v[k])
+		if v.has("px") and v.px is Array and v.px.size() == 2:
+			out["x"] = snapped((float(v.px[0]) - Terrain.ORIGIN_X) * Terrain.MPP, 0.1)
+			out["z"] = snapped((float(v.px[1]) - Terrain.ORIGIN_Z) * Terrain.MPP, 0.1)
+		return out
+	if v is Array:
+		var out := []
+		for e in v:
+			out.append(add_world_pos(e))
+		return out
+	return v
 
 # píxeles del plano -> metros del juego (Lumen en 0, 0)
 func px_to_world(pts: PackedVector2Array) -> PackedVector2Array:

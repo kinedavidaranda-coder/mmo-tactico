@@ -1,0 +1,1273 @@
+{
+ "campamentos": [
+  {
+   "nivel": 5.0,
+   "nombre": "Conejos cornudos",
+   "px": [
+    937.1,
+    495.0
+   ],
+   "tipo": "conejo",
+   "x": -216.0,
+   "z": 107.2
+  },
+  {
+   "nivel": 6.0,
+   "nombre": "Conejos cornudos",
+   "px": [
+    526.0,
+    441.9
+   ],
+   "tipo": "conejo",
+   "x": -2335.0,
+   "z": -166.5
+  },
+  {
+   "nivel": 7.0,
+   "nombre": "Conejos cornudos",
+   "px": [
+    642.4,
+    565.7
+   ],
+   "tipo": "conejo",
+   "x": -1735.0,
+   "z": 471.6
+  },
+  {
+   "nivel": 9.0,
+   "nombre": "Jabalíes",
+   "px": [
+    411.1,
+    320.0
+   ],
+   "tipo": "jabali",
+   "x": -2927.3,
+   "z": -794.8
+  },
+  {
+   "nivel": 9.0,
+   "nombre": "Jabalíes",
+   "px": [
+    509.2,
+    537.4
+   ],
+   "tipo": "jabali",
+   "x": -2421.6,
+   "z": 325.8
+  },
+  {
+   "nivel": 9.0,
+   "nombre": "Jabalíes",
+   "px": [
+    892.9,
+    397.6
+   ],
+   "tipo": "jabali",
+   "x": -443.8,
+   "z": -394.8
+  },
+  {
+   "nivel": 10.0,
+   "nombre": "Manada de lobos",
+   "px": [
+    617.7,
+    415.8
+   ],
+   "tipo": "lobo",
+   "x": -1862.4,
+   "z": -301.0
+  },
+  {
+   "nivel": 13.0,
+   "nombre": "Manada de lobos",
+   "px": [
+    373.8,
+    498.9
+   ],
+   "tipo": "lobo",
+   "x": -3119.6,
+   "z": 127.3
+  },
+  {
+   "nivel": 12.0,
+   "nombre": "Manada de lobos",
+   "px": [
+    609.1,
+    523.4
+   ],
+   "tipo": "lobo",
+   "x": -1906.7,
+   "z": 253.6
+  },
+  {
+   "nivel": 16.0,
+   "nombre": "Oso pardo",
+   "px": [
+    384.3,
+    215.8
+   ],
+   "tipo": "oso",
+   "x": -3065.4,
+   "z": -1331.9
+  },
+  {
+   "nivel": 15.0,
+   "nombre": "Oso pardo",
+   "px": [
+    789.2,
+    388.7
+   ],
+   "tipo": "oso",
+   "x": -978.3,
+   "z": -440.7
+  },
+  {
+   "nivel": 18.0,
+   "nombre": "Bandidos",
+   "px": [
+    712.6,
+    486.3
+   ],
+   "tipo": "bandido",
+   "x": -1373.2,
+   "z": 62.4
+  },
+  {
+   "nivel": 20.0,
+   "nombre": "Arqueros bandidos",
+   "px": [
+    278.8,
+    549.7
+   ],
+   "tipo": "arquero",
+   "x": -3609.3,
+   "z": 389.2
+  },
+  {
+   "nivel": 22.0,
+   "nombre": "Arqueros bandidos",
+   "px": [
+    364.1,
+    606.9
+   ],
+   "tipo": "arquero",
+   "x": -3169.6,
+   "z": 684.0
+  },
+  {
+   "nivel": 36.0,
+   "nombre": "Jefe bandido",
+   "px": [
+    502.5,
+    635.6
+   ],
+   "tipo": "jefe",
+   "x": -2456.2,
+   "z": 832.0
+  },
+  {
+   "nivel": 38.0,
+   "nombre": "Goblins",
+   "px": [
+    815.5,
+    636.9
+   ],
+   "tipo": "goblin",
+   "x": -842.8,
+   "z": 838.7
+  },
+  {
+   "nivel": 40.0,
+   "nombre": "Goblins",
+   "px": [
+    111.8,
+    652.7
+   ],
+   "tipo": "goblin",
+   "x": -4470.1,
+   "z": 920.1
+  },
+  {
+   "nivel": 40.0,
+   "nombre": "Goblins honderos",
+   "px": [
+    964.3,
+    111.1
+   ],
+   "tipo": "hondero",
+   "x": -75.8,
+   "z": -1871.6
+  },
+  {
+   "nivel": 46.0,
+   "nombre": "Orcos",
+   "px": [
+    532.3,
+    794.4
+   ],
+   "tipo": "orco",
+   "x": -2302.6,
+   "z": 1650.5
+  },
+  {
+   "nivel": 46.0,
+   "nombre": "Ogro",
+   "px": [
+    810.7,
+    752.3
+   ],
+   "tipo": "ogro",
+   "x": -867.5,
+   "z": 1433.5
+  },
+  {
+   "nivel": 54.0,
+   "nombre": "Gólems de piedra",
+   "px": [
+    802.5,
+    224.4
+   ],
+   "tipo": "golem",
+   "x": -909.8,
+   "z": -1287.6
+  },
+  {
+   "nivel": 50.0,
+   "nombre": "Gólems de piedra",
+   "px": [
+    646.3,
+    165.7
+   ],
+   "tipo": "golem",
+   "x": -1714.9,
+   "z": -1590.2
+  },
+  {
+   "nivel": 50.0,
+   "nombre": "Gólems de piedra",
+   "px": [
+    599.9,
+    319.8
+   ],
+   "tipo": "golem",
+   "x": -1954.1,
+   "z": -795.9
+  },
+  {
+   "nivel": 55.0,
+   "nombre": "Espectros",
+   "px": [
+    938.5,
+    305.3
+   ],
+   "tipo": "espectro",
+   "x": -208.8,
+   "z": -870.6
+  },
+  {
+   "nivel": 62.0,
+   "nombre": "Espectros",
+   "px": [
+    1108.4,
+    192.4
+   ],
+   "tipo": "espectro",
+   "x": 667.0,
+   "z": -1452.6
+  },
+  {
+   "nivel": 75.0,
+   "nombre": "Troll de las nieves",
+   "px": [
+    1000.8,
+    215.3
+   ],
+   "tipo": "troll",
+   "x": 112.4,
+   "z": -1334.5
+  },
+  {
+   "nivel": 40.0,
+   "nombre": "Saqueadores del desierto",
+   "nota": "Tipo nuevo: humanoides del desierto (como bandidos, nv 40).",
+   "px": [
+    307.1,
+    775.7
+   ],
+   "tipo": "saqueador",
+   "x": -3463.4,
+   "z": 1554.1
+  }
+ ],
+ "ciudades": [
+  {
+   "capital": true,
+   "clases": [
+    "tanque",
+    "luchador",
+    "soporte"
+   ],
+   "nombre": "Lumen",
+   "puerto": true,
+   "px": [
+    979.3,
+    474.1
+   ],
+   "x": 1.5,
+   "z": -0.5
+  },
+  {
+   "clases": [
+    "mago",
+    "tirador",
+    "asesino"
+   ],
+   "nombre": "Sapientia",
+   "px": [
+    485.6,
+    405.5
+   ],
+   "x": -2543.3,
+   "z": -354.1
+  }
+ ],
+ "escala": {
+  "fuente": "Azgaar: diseño/mundo/Melonsia.map (Imperio = estado 1). Coordenadas Azgaar -> grilla: x = 2.02937*ax +0.00024*ay -17.740 ; y = -0.000065*ax +2.02910*ay -21.726",
+  "grilla": [
+   1200.0,
+   840.0
+  ],
+  "metros_por_pixel": 5.1546,
+  "origen": "pixel (0,0) arriba a la izquierda; x hacia el este, y hacia el sur (en Godot: z). Para centrar el mundo en Lumen, restá la posición de Lumen.",
+  "tamano_km": [
+   6.19,
+   4.33
+  ]
+ },
+ "jefes_de_mundo": [
+  {
+   "nivel": [
+    65.0,
+    75.0
+   ],
+   "nombre": "Coloso de Ámbar",
+   "nota": "Gólem gigante que duerme en el fondo del Cañadón. Aparece con horario; deja ámbar y plata. Pide grupos grandes.",
+   "px": [
+    280.9,
+    497.1
+   ],
+   "x": -3598.4,
+   "z": 118.0
+  }
+ ],
+ "lugares_extra": [
+  {
+   "nombre": "Ruinas de la Vieja Calzada",
+   "nota": "Restos del camino imperial antiguo hacia el sur, tapado por la arena. Lore: placas que cuentan la primera guerra con el Abismo. Cofre y mini-secretos.",
+   "px": [
+    221.8,
+    757.4
+   ],
+   "tipo": "ruina",
+   "x": -3903.1,
+   "z": 1459.8
+  },
+  {
+   "nombre": "Torre derruida del Alba",
+   "nota": "Atalaya caída en los Llanos del Sur. Punto de evento: patrullas del Abismo se cuelan por aquí.",
+   "px": [
+    731.2,
+    745.2
+   ],
+   "tipo": "ruina",
+   "x": -1277.3,
+   "z": 1396.9
+  },
+  {
+   "nombre": "Mirador de la Llama",
+   "nota": "Mirador sobre el frente de los Volcanes. Vista panorámica y cofre escondido.",
+   "px": [
+    1037.5,
+    49.3
+   ],
+   "tipo": "mirador",
+   "x": 301.5,
+   "z": -2190.2
+  }
+ ],
+ "mazmorras": [
+  {
+   "nivel": [
+    16.0,
+    30.0
+   ],
+   "nombre": "Catacumbas de la Luz",
+   "nota": "Criptas bajo un monasterio del Bosque del Este. Primera mazmorra en grupo; armas Comunes.",
+   "px": [
+    1071.5,
+    316.0
+   ],
+   "x": 476.8,
+   "z": -815.5
+  },
+  {
+   "nivel": [
+    31.0,
+    45.0
+   ],
+   "nombre": "Ruinas del Sol Hundido",
+   "nota": "Ciudad antigua tapada por la arena del Desierto del Oeste. Armas Raras; roles obligatorios.",
+   "px": [
+    50.9,
+    767.3
+   ],
+   "x": -4784.0,
+   "z": 1510.8
+  },
+  {
+   "nivel": [
+    46.0,
+    60.0
+   ],
+   "nombre": "Fortaleza de la Brecha",
+   "nota": "Fuerte imperial tomado por el Abismo en la frontera. Armas Épicas.",
+   "px": [
+    420.7,
+    796.9
+   ],
+   "x": -2877.8,
+   "z": 1663.4
+  },
+  {
+   "nivel": [
+    61.0,
+    75.0
+   ],
+   "nombre": "Cripta del Glaciar",
+   "nota": "Templo enterrado bajo el hielo de las Cumbres Nevadas. Mazmorra difícil con jefe de mundo.",
+   "px": [
+    532.0,
+    203.8
+   ],
+   "x": -2304.1,
+   "z": -1393.8
+  }
+ ],
+ "pueblos": [
+  {
+   "nombre": "Vado del Alba",
+   "px": [
+    835.2,
+    507.0
+   ],
+   "x": -741.2,
+   "z": 169.1
+  },
+  {
+   "nombre": "Pozo Blanco",
+   "px": [
+    169.0,
+    510.7
+   ],
+   "x": -4175.2,
+   "z": 188.1
+  },
+  {
+   "nombre": "Robledal",
+   "px": [
+    710.4,
+    296.6
+   ],
+   "x": -1384.5,
+   "z": -915.5
+  },
+  {
+   "nombre": "Atalaya del Sur",
+   "px": [
+    598.2,
+    696.7
+   ],
+   "x": -1962.9,
+   "z": 1146.9
+  },
+  {
+   "nombre": "Muelle del Espejo",
+   "puerto": true,
+   "px": [
+    942.0,
+    647.4
+   ],
+   "x": -190.7,
+   "z": 892.8
+  },
+  {
+   "nombre": "Campamento de la Veta",
+   "punto_de_misiones": true,
+   "px": [
+    399.8,
+    546.4
+   ],
+   "x": -2985.5,
+   "z": 372.2
+  },
+  {
+   "nombre": "Puesto del Guardabosques",
+   "punto_de_misiones": true,
+   "px": [
+    1107.1,
+    350.7
+   ],
+   "x": 660.3,
+   "z": -636.6
+  }
+ ],
+ "recursos": [
+  {
+   "nombre": "Pimiento ardiente",
+   "nota": "Desierto del Oeste. Plato picante: protege del frío.",
+   "px": [
+    149.1,
+    583.1
+   ],
+   "x": -4277.8,
+   "z": 561.3
+  },
+  {
+   "nombre": "Pimiento ardiente",
+   "nota": "Desierto del Oeste.",
+   "px": [
+    232.5,
+    696.7
+   ],
+   "x": -3847.9,
+   "z": 1146.9
+  },
+  {
+   "nombre": "Menta glacial",
+   "nota": "Laderas de las Cumbres. Plato fresco: protege del calor.",
+   "px": [
+    817.9,
+    180.8
+   ],
+   "x": -830.4,
+   "z": -1512.4
+  },
+  {
+   "nombre": "Menta glacial",
+   "nota": "Laderas de las Cumbres.",
+   "px": [
+    460.1,
+    299.9
+   ],
+   "x": -2674.7,
+   "z": -898.4
+  },
+  {
+   "nombre": "Hierba de vida",
+   "nota": "Praderas. Antídoto (con sal de roca).",
+   "px": [
+    781.9,
+    666.8
+   ],
+   "x": -1016.0,
+   "z": 992.8
+  },
+  {
+   "nombre": "Hierba de vida",
+   "nota": "Humedal de la costa noroeste.",
+   "px": [
+    241.2,
+    403.5
+   ],
+   "x": -3803.1,
+   "z": -364.4
+  },
+  {
+   "nombre": "Hongo luminoso",
+   "nota": "Grietas del Cañadón. Plato luminoso: reduce el enfriamiento.",
+   "px": [
+    381.4,
+    420.0
+   ],
+   "x": -3080.4,
+   "z": -279.4
+  },
+  {
+   "nombre": "Hongo luminoso",
+   "nota": "Bosque del Este, cerca de las Catacumbas.",
+   "px": [
+    960.6,
+    348.0
+   ],
+   "x": -94.8,
+   "z": -650.5
+  },
+  {
+   "nombre": "Bayas silvestres",
+   "nota": "Bosque del Este. Plato veloz.",
+   "px": [
+    902.9,
+    462.1
+   ],
+   "x": -392.3,
+   "z": -62.4
+  },
+  {
+   "nombre": "Huertas de zanahoria",
+   "nota": "Granjas de Vado del Alba. Plato veloz.",
+   "px": [
+    886.6,
+    545.8
+   ],
+   "x": -476.3,
+   "z": 369.1
+  },
+  {
+   "nombre": "Madera noble",
+   "nota": "Bosques de Robledal (Armero, Constructor).",
+   "px": [
+    660.2,
+    342.4
+   ],
+   "x": -1643.3,
+   "z": -679.4
+  },
+  {
+   "nombre": "Madera de roble",
+   "nota": "Bosque del Este (Armero, Constructor).",
+   "px": [
+    857.8,
+    440.9
+   ],
+   "x": -624.7,
+   "z": -171.6
+  },
+  {
+   "nombre": "Pastizales (lana y cuero)",
+   "nota": "Praderas: telas y cueros para el Armero.",
+   "px": [
+    618.8,
+    618.6
+   ],
+   "x": -1856.7,
+   "z": 744.3
+  }
+ ],
+ "regiones": [
+  {
+   "nombre": "Praderas de la Luz",
+   "px": [
+    713.7,
+    566.7
+   ],
+   "x": -1367.5,
+   "z": 476.8
+  },
+  {
+   "nombre": "Bosque del Este",
+   "px": [
+    1038.8,
+    393.8
+   ],
+   "x": 308.2,
+   "z": -414.4
+  },
+  {
+   "nombre": "Cumbres Nevadas",
+   "px": [
+    652.9,
+    252.2
+   ],
+   "x": -1680.9,
+   "z": -1144.3
+  },
+  {
+   "nombre": "Cañadón",
+   "px": [
+    287.0,
+    465.2
+   ],
+   "x": -3567.0,
+   "z": -46.4
+  },
+  {
+   "nombre": "Desierto del Oeste",
+   "px": [
+    134.8,
+    586.8
+   ],
+   "x": -4351.5,
+   "z": 580.4
+  },
+  {
+   "nombre": "Llanos del Sur",
+   "px": [
+    592.1,
+    759.6
+   ],
+   "x": -1994.3,
+   "z": 1471.1
+  },
+  {
+   "nombre": "Mar Interior",
+   "px": [
+    1119.6,
+    586.8
+   ],
+   "x": 724.7,
+   "z": 580.4
+  }
+ ],
+ "santuarios": [
+  {
+   "adentro": "Guardián que solo recibe daño cuando está iluminado.",
+   "disputable": true,
+   "n": 1.0,
+   "nombre": "Santuario de la Guardia del Ocaso",
+   "px": [
+    50.9,
+    767.3
+   ],
+   "tipo": "combate",
+   "x": -4784.0,
+   "z": 1510.8
+  },
+  {
+   "adentro": "Torreta de luz: acercarse cubriéndose.",
+   "disputable": true,
+   "n": 2.0,
+   "nombre": "Santuario del Centinela",
+   "px": [
+    507.5,
+    776.7
+   ],
+   "tipo": "combate",
+   "x": -2430.4,
+   "z": 1559.3
+  },
+  {
+   "adentro": "Reflejos falsos: encontrar el espejo verdadero.",
+   "disputable": false,
+   "n": 3.0,
+   "nombre": "Santuario del Espejismo",
+   "px": [
+    153.4,
+    444.0
+   ],
+   "tipo": "acertijo",
+   "x": -4255.6,
+   "z": -155.7
+  },
+  {
+   "adentro": "Juntar trozos de lente para concentrar el haz.",
+   "disputable": true,
+   "n": 4.0,
+   "nombre": "Santuario de la Lente Rota",
+   "px": [
+    814.1,
+    740.9
+   ],
+   "tipo": "acertijo",
+   "x": -850.0,
+   "z": 1374.7
+  },
+  {
+   "adentro": "La entrada aparece solo con la luz del amanecer.",
+   "disputable": false,
+   "n": 5.0,
+   "nombre": "Santuario del Bosque Velado",
+   "px": [
+    598.9,
+    148.6
+   ],
+   "tipo": "oculto",
+   "x": -1959.3,
+   "z": -1678.3
+  },
+  {
+   "adentro": "Pelea con fuego en el piso, en patrón.",
+   "disputable": true,
+   "n": 6.0,
+   "nombre": "Santuario de la Llama Vigía",
+   "px": [
+    1113.9,
+    69.1
+   ],
+   "tipo": "combate",
+   "x": 695.4,
+   "z": -2088.1
+  },
+  {
+   "adentro": "Mover el sol para que la sombra marque la hora justa.",
+   "disputable": false,
+   "n": 7.0,
+   "nombre": "Santuario del Reloj de Sol",
+   "px": [
+    296.4,
+    233.2
+   ],
+   "tipo": "acertijo",
+   "x": -3518.5,
+   "z": -1242.3
+  },
+  {
+   "adentro": "Caminar solo por la sombra; la luz quema.",
+   "disputable": false,
+   "n": 8.0,
+   "nombre": "Santuario de las Sombras Largas",
+   "px": [
+    730.4,
+    469.7
+   ],
+   "tipo": "acertijo",
+   "x": -1281.4,
+   "z": -23.2
+  },
+  {
+   "adentro": "Separar un haz en colores para abrir 3 puertas.",
+   "disputable": false,
+   "n": 9.0,
+   "nombre": "Santuario del Prisma Roto",
+   "px": [
+    286.2,
+    663.2
+   ],
+   "tipo": "acertijo",
+   "x": -3571.1,
+   "z": 974.2
+  },
+  {
+   "adentro": "Dos jugadores dirigen dos haces a la vez.",
+   "disputable": false,
+   "n": 10.0,
+   "nombre": "Santuario de los Dos Haces",
+   "px": [
+    557.3,
+    589.4
+   ],
+   "tipo": "grupal",
+   "x": -2173.7,
+   "z": 593.8
+  },
+  {
+   "adentro": "Duelo contra un caballero de luz (golpe por la espalda).",
+   "disputable": false,
+   "n": 11.0,
+   "nombre": "Santuario del Juicio Blanco",
+   "px": [
+    1076.3,
+    285.4
+   ],
+   "tipo": "combate",
+   "x": 501.5,
+   "z": -973.2
+  },
+  {
+   "adentro": "El hielo refracta; derretirlo cambia el ángulo.",
+   "disputable": false,
+   "n": 12.0,
+   "nombre": "Santuario del Cristal Helado",
+   "px": [
+    727.1,
+    273.6
+   ],
+   "tipo": "acertijo",
+   "x": -1298.4,
+   "z": -1034.0
+  },
+  {
+   "adentro": "Trepar y planear.",
+   "disputable": false,
+   "n": 13.0,
+   "nombre": "Santuario del Ala Blanca",
+   "px": [
+    1046.9,
+    636.9
+   ],
+   "tipo": "tutorial",
+   "x": 350.0,
+   "z": 838.7
+  },
+  {
+   "adentro": "Se entra por una grieta en el hielo; la pista la da un ermitaño.",
+   "disputable": false,
+   "n": 14.0,
+   "nombre": "Santuario de la Grieta Azul",
+   "px": [
+    336.5,
+    487.9
+   ],
+   "tipo": "oculto",
+   "x": -3311.8,
+   "z": 70.6
+  },
+  {
+   "adentro": "Calor extremo con zonas de sombra.",
+   "disputable": false,
+   "n": 15.0,
+   "nombre": "Santuario del Sol Implacable",
+   "px": [
+    110.6,
+    609.7
+   ],
+   "tipo": "clima",
+   "x": -4476.3,
+   "z": 698.4
+  },
+  {
+   "adentro": "Usar el contrarresto de clima: una sala fría y una caliente.",
+   "disputable": false,
+   "n": 16.0,
+   "nombre": "Santuario de la Brasa y la Escarcha",
+   "px": [
+    849.0,
+    577.8
+   ],
+   "tipo": "tutorial",
+   "x": -670.1,
+   "z": 534.0
+  },
+  {
+   "adentro": "Frío extremo: sin contrarresto no se llega.",
+   "disputable": false,
+   "n": 17.0,
+   "nombre": "Santuario de la Ventisca Eterna",
+   "px": [
+    470.9,
+    247.0
+   ],
+   "tipo": "clima",
+   "x": -2619.1,
+   "z": -1171.1
+  },
+  {
+   "adentro": "Apuntar: disparás a cristales para abrir puertas.",
+   "disputable": false,
+   "n": 18.0,
+   "nombre": "Santuario del Primer Destello",
+   "px": [
+    858.5,
+    375.7
+   ],
+   "tipo": "tutorial",
+   "x": -621.1,
+   "z": -507.7
+  },
+  {
+   "adentro": "Girar 3 espejos con skillshots.",
+   "disputable": false,
+   "n": 19.0,
+   "nombre": "Santuario de los Tres Espejos",
+   "px": [
+    750.1,
+    123.1
+   ],
+   "tipo": "acertijo",
+   "x": -1179.9,
+   "z": -1809.8
+  },
+  {
+   "adentro": "Peso y contrapeso para subir o bajar espejos.",
+   "disputable": true,
+   "n": 20.0,
+   "nombre": "Santuario de la Balanza Dorada",
+   "px": [
+    658.5,
+    698.9
+   ],
+   "tipo": "acertijo",
+   "x": -1652.0,
+   "z": 1158.2
+  },
+  {
+   "adentro": "Esquivar: pasillo de haces que se mueven.",
+   "disputable": false,
+   "n": 21.0,
+   "nombre": "Santuario del Paso Ligero",
+   "px": [
+    1130.9,
+    419.4
+   ],
+   "tipo": "tutorial",
+   "x": 783.0,
+   "z": -282.5
+  },
+  {
+   "adentro": "Uno tapa la luz y el otro cruza.",
+   "disputable": false,
+   "n": 22.0,
+   "nombre": "Santuario del Eclipse",
+   "px": [
+    622.5,
+    371.6
+   ],
+   "tipo": "grupal",
+   "x": -1837.6,
+   "z": -528.9
+  },
+  {
+   "adentro": "Encender un faro piso por piso.",
+   "disputable": false,
+   "n": 23.0,
+   "nombre": "Santuario del Faro Hundido",
+   "px": [
+    426.5,
+    660.9
+   ],
+   "tipo": "acertijo",
+   "x": -2847.9,
+   "z": 962.4
+  },
+  {
+   "adentro": "Luz que cambia de color con el tiempo.",
+   "disputable": false,
+   "n": 24.0,
+   "nombre": "Santuario de la Aurora",
+   "px": [
+    969.9,
+    100.1
+   ],
+   "tipo": "acertijo",
+   "x": -46.9,
+   "z": -1928.3
+  }
+ ],
+ "torre": {
+  "nombre": "Torre del Imperio",
+  "nota": "Torre de la facción, al pie de las Cumbres sobre Robledal (zona nv ~18): al subirla se revela el mapa de la región.",
+  "px": [
+   770.5,
+   287.2
+  ],
+  "x": -1074.7,
+  "z": -963.9
+ },
+ "vetas": [
+  {
+   "nombre": "cuarzo solar",
+   "nota": "Mineral abundante del Imperio (praderas).",
+   "px": [
+    743.1,
+    570.0
+   ],
+   "x": -1216.0,
+   "z": 493.8
+  },
+  {
+   "nombre": "cuarzo solar",
+   "nota": "Mineral abundante del Imperio (praderas).",
+   "px": [
+    592.1,
+    458.0
+   ],
+   "x": -1994.3,
+   "z": -83.5
+  },
+  {
+   "nombre": "cuarzo solar",
+   "nota": "Mineral abundante del Imperio (montaña).",
+   "px": [
+    654.5,
+    257.7
+   ],
+   "x": -1672.7,
+   "z": -1116.0
+  },
+  {
+   "nombre": "cobre",
+   "nota": "Bosque del Este.",
+   "px": [
+    1047.7,
+    392.2
+   ],
+   "x": 354.1,
+   "z": -422.7
+  },
+  {
+   "nombre": "cobre",
+   "nota": "Praderas.",
+   "px": [
+    893.8,
+    592.7
+   ],
+   "x": -439.2,
+   "z": 610.8
+  },
+  {
+   "nombre": "luminita",
+   "nota": "Montañas del norte. Base de los faroles contra la oscuridad.",
+   "px": [
+    866.4,
+    187.2
+   ],
+   "x": -580.4,
+   "z": -1479.4
+  },
+  {
+   "nombre": "luminita",
+   "nota": "Montañas del norte.",
+   "px": [
+    491.7,
+    168.5
+   ],
+   "x": -2511.8,
+   "z": -1575.8
+  },
+  {
+   "nombre": "cristal de hielo",
+   "nota": "Cumbres Nevadas (glaciar).",
+   "px": [
+    611.8,
+    204.0
+   ],
+   "x": -1892.8,
+   "z": -1392.8
+  },
+  {
+   "nombre": "cristal de hielo",
+   "nota": "Cumbres Nevadas (glaciar).",
+   "px": [
+    949.1,
+    181.1
+   ],
+   "x": -154.1,
+   "z": -1510.8
+  },
+  {
+   "nombre": "ámbar",
+   "nota": "Cañadón; escasa.",
+   "px": [
+    339.7,
+    438.7
+   ],
+   "x": -3295.3,
+   "z": -183.0
+  },
+  {
+   "nombre": "azufre",
+   "nota": "Cañadón.",
+   "px": [
+    334.7,
+    545.1
+   ],
+   "x": -3321.1,
+   "z": 365.5
+  },
+  {
+   "nombre": "azufre",
+   "nota": "Desierto del Oeste.",
+   "px": [
+    208.2,
+    648.0
+   ],
+   "x": -3973.2,
+   "z": 895.9
+  },
+  {
+   "nombre": "Salina",
+   "nota": "Costa del Mar Interior (Lago Espejo).",
+   "px": [
+    993.3,
+    586.9
+   ],
+   "x": 73.7,
+   "z": 580.9
+  },
+  {
+   "nombre": "Salina",
+   "nota": "Costa noroeste.",
+   "px": [
+    273.9,
+    300.6
+   ],
+   "x": -3634.5,
+   "z": -894.8
+  },
+  {
+   "catalizador_tramo": 1.0,
+   "nombre": "pedernal",
+   "nota": "Catalizador del tramo 1.",
+   "px": [
+    700.7,
+    539.0
+   ],
+   "x": -1434.5,
+   "z": 334.0
+  },
+  {
+   "catalizador_tramo": 1.0,
+   "nombre": "pedernal",
+   "nota": "Catalizador del tramo 1.",
+   "px": [
+    523.7,
+    380.1
+   ],
+   "x": -2346.9,
+   "z": -485.0
+  },
+  {
+   "catalizador_tramo": 2.0,
+   "nombre": "hierro",
+   "nota": "Catalizador del tramo 2, cerca de Robledal.",
+   "px": [
+    808.4,
+    326.5
+   ],
+   "x": -879.4,
+   "z": -761.3
+  },
+  {
+   "catalizador_tramo": 2.0,
+   "nombre": "hierro",
+   "nota": "Catalizador del tramo 2, Bosque del Este.",
+   "px": [
+    1011.4,
+    351.9
+   ],
+   "x": 167.0,
+   "z": -630.4
+  },
+  {
+   "catalizador_tramo": 3.0,
+   "nombre": "plata",
+   "nota": "Catalizador del tramo 3, Cañadón.",
+   "px": [
+    414.7,
+    466.6
+   ],
+   "x": -2908.7,
+   "z": -39.2
+  },
+  {
+   "catalizador_tramo": 4.0,
+   "nombre": "mithril",
+   "nota": "Catalizador del tramo 4, en el Frente del Abismo: se pelea en la guerra.",
+   "px": [
+    633.8,
+    739.0
+   ],
+   "x": -1779.4,
+   "z": 1364.9
+  },
+  {
+   "catalizador_tramo": 5.0,
+   "nombre": "oricalco",
+   "nota": "Catalizador del tramo 5, alta montaña.",
+   "px": [
+    727.4,
+    174.4
+   ],
+   "x": -1296.9,
+   "z": -1545.3
+  }
+ ],
+ "zonas": {
+  "archivo": "zonas.png",
+  "valores": {
+   "0": "mar o extranjero",
+   "1": "Corazón del Imperio (no conquistable)",
+   "2": "Frente del Abismo (disputable)",
+   "3": "Frente de los Volcanes (disputable)"
+  }
+ }
+}
