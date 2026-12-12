@@ -60,6 +60,17 @@ Después de cada parte, mostrale a David una captura y esperá su OK antes de se
 - [x] 1 · [ ] 2 · [ ] 3 · [ ] 4 · [ ] 5
   - Parte 1: relieve, costa y biomas del plano horneados en `assets/imperio/mundo.bin` (`herramientas/generar_imperio.gd`); terreno, árboles, flora, vetas y pasto por pedazos alrededor de la cámara; frontera cerrada con carteles; minimapa del reino; Sapientia en su lugar. Arranca en ~2 s (antes ~19 s) y anda ~30 % más fluido en la compu de David. Provisorio hasta las partes 2–5: los caminos, campamentos y lugares viejos siguen alrededor de Lumen (los que caían al mar se sacaron) y la franja de la zona ya sale de `niveles.png` (la 61–75 todavía se muestra como 46–60).
 
+**Actualización del plano (11 de diciembre):** `diseño/imperio/lugares.json` se volvió a exportar del mapa de Azgaar con lo que David decidió después. Usá esta versión. El terreno (biomas, niveles, ríos y caminos) no cambió.
+- **Torre:** se movió al pie de las Cumbres, sobre Robledal (zona de nivel ~18), para que un jugador nuevo pueda subirla.
+- **Pueblos:** ahora son 7. Los nuevos, **Campamento de la Veta** (Cañadón) y **Puesto del Guardabosques** (Bosque del Este), tienen `punto_de_misiones: true`: son chicos, con tablón de encargos y un mercader.
+- **Santuarios:** cada uno tiene `nombre`, `tipo` (tutorial, acertijo, combate, clima, grupal, oculto), `disputable` y `adentro`. Por ahora alcanza con el exterior, el viaje rápido y el nombre en el minimapa. Los interiores (instancias con acertijos de luz) son una tarea aparte. Los ocultos no se ven en el minimapa hasta descubrirlos.
+- **Campamentos:** 27. Hay un tipo nuevo, `saqueador` (humanoides del desierto, nivel 40): armalo como el bandido con otro color.
+- **Vetas y recursos:** tienen posición fija. Poné ahí los puntos principales (además de los que ya salen por bioma), y los catalizadores (`catalizador_tramo`) solo en sus puntos.
+- **Jefe de mundo:** el Coloso de Ámbar (nivel 65–75) en el Cañadón. Por ahora alcanza con un gólem grande dormido.
+- **Lugares extra:** 2 ruinas y 1 mirador con cofre.
+- **Zonas:** `zonas.png` marca el Corazón del Imperio y los dos frentes. Mostrá el nombre de la zona en el HUD al entrar. La guerra de facciones todavía no existe.
+- **Ojo:** el Santuario de la Guardia del Ocaso quedó en el mismo punto que la entrada de las Ruinas del Sol Hundido. Separalos unos 40 m y avisale a David.
+
 ## 0b. Multijugador: un mundo compartido (después de la tarea 0, antes de mostrárselo a los hermanos)
 David quiere terminar el Imperio y después jugarlo con sus hermanos en un **mundo compartido, no solo cooperativo**: cada uno anda por su lado o en grupo, hay duelos, comercio entre ellos y el mundo guarda lo que pasa. Es un mini-MMO para pocos jugadores (hasta unos 10).
 
