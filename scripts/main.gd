@@ -2166,18 +2166,184 @@ func tree_at(x: float, z: float):
 	return null
 
 # ----------------------------------------------------------------- lugares de interés (que el mundo no se sienta vacío)
-const SHRINE_NAMES = ["Alba", "Vigía", "Rocío", "Brasa", "Eco", "Faro", "Cenit", "Bruma", "Ceniza", "Escarcha", "Umbral", "Ocaso"]
-
-func find_site(p: Vector2, r: float) -> Vector2:
+func find_site(p: Vector2, r: float, rings := 30, step := 4.0) -> Vector2:
 	if site_ok(p.x, p.y, r):
 		return p
-	for ring in range(1, 30):
+	for ring in range(1, rings):
 		for k in 16:
 			var a := TAU * k / 16.0
-			var q := p + Vector2(cos(a), sin(a)) * ring * 4.0
+			var q := p + Vector2(cos(a), sin(a)) * ring * step
 			if site_ok(q.x, q.y, r):
 				return q
 	return Vector2(INF, INF)
+
+# ----------------------------------------------------------------- santuarios, torre, mazmorras (parte 4)
+# Salen de assets/imperio/lugares.json. Los santuarios por fuera son viaje rápido (se activan al llegar,
+# como en BotW); por dentro van a ser instancias con acertijos de luz (tarea aparte). Los ocultos no
+# tienen haz de luz ni salen en el minimapa hasta encontrarlos. La Torre del Imperio, al pie de las
+# Cumbres sobre Robledal, revela en el minimapa dónde están los santuarios y las mazmorras.
+const SHRINE_TYPES = {
+	"tutorial": ["Prueba de aprendizaje", Color("#f2ece0")], "acertijo": ["Acertijo de luz", Color("#f2cc60")],
+	"combate": ["Prueba de combate", Color("#e0605a")], "clima": ["Prueba de clima", Color("#7ec8ff")],
+	"grupal": ["Prueba grupal (2 jugadores)", Color("#c792ea")], "oculto": ["Santuario oculto", Color("#9ccf6a")],
+}
+var tower := {}                      # {"x", "z", "active"}
+var dungeons: Array = []             # {"name", "x", "z", "lvl", "known", "warned"}
+
+func build_landmarks() -> void:
+	var data = JSON.parse_string(FileAccess.get_file_as_string(Terrain.LUGARES_PATH))
+	if typeof(data) != TYPE_DICTIONARY:
+		return
+	var r := RandomNumberGenerator.new()
+	r.seed = 2027
+	# mazmorras primero: algunos santuarios del plano caen encima de una entrada y se corren
+	for d in data.get("mazmorras", []):
+		var q: Vector2 = find_site(Vector2(float(d.x), float(d.z)), 7.0, 60, 6.0)
+		if q.x == INF:
+			continue
+		dungeon_entrance(q, String(d.nombre), [int(d.nivel[0]), int(d.nivel[1])])
+	for s in data.get("santuarios", []):
+		var p := Vector2(float(s.x), float(s.z))
+		for dg in dungeons:
+			var dv := p - Vector2(dg.x, dg.z)
+			if dv.length() < 40.0:
+				var away := (Vector2.ZERO - p).normalized() if dv.length() < 1.0 else dv.normalized()
+				p += away * 45.0           # p. ej. la Guardia del Ocaso, que caía en las Ruinas del Sol Hundido
+		var q: Vector2 = find_site(p, 4.0, 60, 6.0)
+		if q.x == INF:
+			push_warning("No hay lugar para %s cerca de %s" % [s.nombre, p])
+			continue
+		shrine(q, s)
+	var t = data.get("torre", {})
+	if t.has("x"):
+		var q: Vector2 = find_site(Vector2(float(t.x), float(t.z)), 8.0, 60, 6.0)
+		if q.x != INF:
+			build_tower(q)
+	for e in data.get("lugares_extra", []):
+		var q: Vector2 = find_site(Vector2(float(e.x), float(e.z)), 8.0, 60, 6.0)
+		if q.x == INF:
+			continue
+		match String(e.get("tipo", "")):
+			"mirador":
+				lookout(q, String(e.nombre), r)
+			_:
+				ruin_site(q, String(e.nombre), r)
+
+func shrine(q: Vector2, s: Dictionary) -> void:
+	var tipo := String(s.get("tipo", "acertijo"))
+	var info: Array = SHRINE_TYPES.get(tipo, SHRINE_TYPES.acertijo)
+	var hidden := tipo == "oculto"
+	var y := H(q.x, q.y)
+	solid_box(Vector3(5, 0.6, 5), Color("#d8d0bd"), Vector3(q.x, y + 0.2, q.y), PI / 4)
+	for k in 4:
+		var a := PI / 4 + k * PI / 2
+		cyl(0.35, 0.45, 2.2, Color("#cfc7b5"), Vector3(q.x + cos(a) * 2.6, y + 1.1, q.y + sin(a) * 2.6), world, 6)
+		sphere(0.18, info[1], Vector3(q.x + cos(a) * 2.6, y + 2.35, q.y + sin(a) * 2.6), world).material_override = glow_mat(info[1], 0.8)
+	cyl(0.7, 0.9, 2.4, Color("#bdb39f"), Vector3(q.x, y + 1.5, q.y), world, 8)
+	var orb := sphere(0.6, Color("#ff9b50"), Vector3(q.x, y + 3.2, q.y), world)
+	orb.material_override = glow_mat(Color("#ff9b50"), 0.5 if hidden else 1.0)
+	var beam: MeshInstance3D = null
+	if not hidden:                       # los ocultos no se ven de lejos
+		beam = cyl(0.8, 0.8, 70.0, Color("#ffb070"), Vector3(q.x, y + 38.0, q.y), world, 10)
+		beam.material_override = ind_mat(Color("#ffa05a"), 0.4)
+		beam.material_override.no_depth_test = false
+		beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if s.get("disputable", false):       # banderín: este santuario se puede perder en la guerra de facciones
+		cyl(0.06, 0.06, 4.5, Color("#5b3a1e"), Vector3(q.x + 3.2, y + 2.25, q.y), world, 6)
+		box(Vector3(0.05, 0.9, 1.4), Color("#3d5f9e"), Vector3(q.x + 3.2, y + 4.0, q.y + 0.7), world)
+	shrines.append({"name": String(s.nombre), "x": q.x, "z": q.y, "found": false, "known": false, "hidden": hidden,
+		"tipo": info[0], "inside": String(s.get("adentro", "")), "disputable": bool(s.get("disputable", false)), "orb": orb, "beam": beam})
+
+func dungeon_entrance(q: Vector2, nm: String, lvl: Array) -> void:
+	var y := H(q.x, q.y)
+	var a := atan2(-q.x, -q.y)          # la entrada mira hacia el centro del reino
+	var stone := Color("#6f6a62")
+	var dir := Vector2(sin(a), cos(a))
+	var side := Vector2(dir.y, -dir.x)
+	# portal de piedra con una puerta cerrada y escalones que bajan
+	for sgn in [-1.0, 1.0]:
+		var pc: Vector2 = q + side * 3.2 * sgn
+		solid_box(Vector3(1.6, 6.0, 1.6), stone, Vector3(pc.x, y + 3.0, pc.y), a)
+	box(Vector3(8.0, 1.4, 2.0), stone.darkened(0.1), Vector3(q.x, y + 6.4, q.y), world).rotation.y = a
+	var door := box(Vector3(4.8, 5.2, 0.4), Color("#2b2420"), Vector3(q.x, y + 2.6, q.y), world)
+	door.rotation.y = a
+	add_collider(q, Vector2(2.4, 0.4), a + PI / 2)
+	for k in 3:
+		var st: Vector2 = q + dir * (1.2 + k * 1.1)
+		box(Vector3(5.0, 0.3, 1.0), stone.lightened(0.1), Vector3(st.x, y + 0.15 - k * 0.05, st.y), world).rotation.y = a
+	var sign_q: Vector2 = q + dir * 5.0 + side * 4.0
+	var sy := H(sign_q.x, sign_q.y)
+	cyl(0.12, 0.14, 2.6, Color("#5b3a1e"), Vector3(sign_q.x, sy + 1.3, sign_q.y), world, 6)
+	box(Vector3(2.8, 0.9, 0.1), Color("#4a3a2a"), Vector3(sign_q.x, sy + 2.3, sign_q.y), world).rotation.y = a
+	var lb := Label3D.new()
+	lb.text = "%s\nNv %d–%d · Próximamente" % [nm, lvl[0], lvl[1]]
+	lb.font_size = 30
+	lb.pixel_size = 0.01
+	lb.modulate = Color("#f2e6c8")
+	lb.outline_size = 0
+	lb.rotation.y = a
+	lb.position = Vector3(sign_q.x, sy + 2.3, sign_q.y) + Vector3(dir.x, 0, dir.y) * 0.07
+	world.add_child(lb)
+	dungeons.append({"name": nm, "x": q.x, "z": q.y, "lvl": lvl, "known": false, "warned": 0.0})
+	pois.append({"name": nm, "x": q.x, "z": q.y, "r": 30.0})
+
+func build_tower(q: Vector2) -> void:
+	var y := H(q.x, q.y)
+	var stone := Color("#e3dccb")
+	var roof := Color("#3d5f9e")
+	cyl(5.0, 6.0, 4.0, stone.darkened(0.1), Vector3(q.x, y + 2.0, q.y), world, 12)
+	cyl(3.2, 4.0, 34.0, stone, Vector3(q.x, y + 21.0, q.y), world, 12)
+	add_collider(q, Vector2(4.2, 4.2), 0.0)
+	cyl(4.6, 4.6, 1.2, stone.darkened(0.05), Vector3(q.x, y + 38.5, q.y), world, 12)
+	for k in 8:
+		var a := TAU * k / 8.0
+		box(Vector3(1.0, 1.4, 1.0), stone, Vector3(q.x + cos(a) * 4.2, y + 39.8, q.y + sin(a) * 4.2), world)
+	cyl(0.01, 3.6, 5.0, roof, Vector3(q.x, y + 44.0, q.y), world, 12)
+	var crystal := sphere(1.1, Color("#ffd36a"), Vector3(q.x, y + 41.0, q.y), world)
+	crystal.material_override = glow_mat(Color("#ffd36a"), 1.6)
+	# la escalera que rodea la torre (de adorno: la torre se activa desde la puerta)
+	for k in 24:
+		var a := TAU * k / 12.0
+		var h := 3.0 + k * 1.4
+		box(Vector3(2.0, 0.3, 1.0), stone.darkened(0.15), Vector3(q.x + cos(a) * 4.0, y + h, q.y + sin(a) * 4.0), world).rotation.y = -a
+	tower = {"x": q.x, "z": q.y, "active": false, "crystal": crystal}
+	pois.append({"name": "Torre del Imperio", "x": q.x, "z": q.y, "r": 60.0})
+
+func activate_tower() -> void:
+	tower.active = true
+	tower.crystal.material_override = glow_mat(Color("#7ec8ff"), 2.0)
+	for sh in shrines:
+		if not sh.hidden:
+			sh.known = true
+	for d in dungeons:
+		d.known = true
+	toast("Torre del Imperio: desde arriba se ve todo el reino. Los santuarios y las mazmorras quedan marcados en el minimapa")
+
+func ruin_site(q: Vector2, nm: String, r: RandomNumberGenerator) -> void:
+	var old := Color("#a59c8a")
+	for k in 3:
+		var a := r.randf() * TAU
+		var c: Vector2 = q + Vector2(cos(a), sin(a)) * r.randf_range(4.0, 12.0)
+		var d := Vector2(cos(a + PI / 2), sin(a + PI / 2))
+		wall_run(c - d * 6.0, c + d * 6.0, 1.4, 3.4, old, 0.3, r)
+	# una atalaya caída, de costado
+	var fallen := cyl(2.0, 2.4, 12.0, old.darkened(0.08), Vector3(q.x + 6.0, H(q.x + 6.0, q.y) + 2.0, q.y), world, 10)
+	fallen.rotation = Vector3(0, r.randf() * TAU, PI / 2)
+	add_chest(free_spot(q, 1.0), 1, -1)
+	pois.append({"name": nm, "x": q.x, "z": q.y, "r": 35.0})
+
+func lookout(q: Vector2, nm: String, r: RandomNumberGenerator) -> void:
+	var y := H(q.x, q.y)
+	solid_box(Vector3(8.0, 1.0, 8.0), Color("#bdb39f"), Vector3(q.x, y + 0.3, q.y), 0.0)
+	for k in 12:
+		var a := TAU * k / 12.0
+		cyl(0.12, 0.12, 1.1, Color("#6b4f33"), Vector3(q.x + cos(a) * 3.8, y + 1.3, q.y + sin(a) * 3.8), world, 6)
+	# el cofre escondido: detrás de unas rocas, un poco más abajo
+	var hide: Vector2 = free_spot(q + Vector2(r.randf_range(-12, 12), r.randf_range(-12, 12)), 1.0)
+	for k in 3:
+		sphere(0.9, Color("#8d8a84"), Vector3(hide.x + (k - 1) * 1.3, H(hide.x, hide.y) + 0.5, hide.y + 1.2), world)
+	add_chest(hide, 2, -1)
+	pois.append({"name": nm, "x": q.x, "z": q.y, "r": 35.0})
 
 func glow_mat(c: Color, e := 1.2) -> StandardMaterial3D:
 	var m := mat(c)
@@ -2189,26 +2355,8 @@ func glow_mat(c: Color, e := 1.2) -> StandardMaterial3D:
 func build_points_of_interest() -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = 2026
-	# santuarios: un pedestal con luz; de lejos se ve un haz naranja hasta que lo descubrís
-	var spots = [Vector2(95, -30), Vector2(-150, -70), Vector2(-120, 170), Vector2(130, 175), Vector2(260, -60), Vector2(-330, 10),
-		Vector2(40, -200), Vector2(-260, 230), Vector2(300, 230), Vector2(-200, -280), Vector2(230, -300), Vector2(420, -40)]
-	for i in spots.size():
-		var q: Vector2 = find_site(spots[i], 4.0)
-		if q.x == INF:
-			continue
-		var y := H(q.x, q.y)
-		solid_box(Vector3(5, 0.6, 5), Color("#d8d0bd"), Vector3(q.x, y + 0.2, q.y), PI / 4)
-		for k in 4:
-			var a := PI / 4 + k * PI / 2
-			cyl(0.35, 0.45, 2.2, Color("#cfc7b5"), Vector3(q.x + cos(a) * 2.6, y + 1.1, q.y + sin(a) * 2.6), world, 6)
-		cyl(0.7, 0.9, 2.4, Color("#bdb39f"), Vector3(q.x, y + 1.5, q.y), world, 8)
-		var orb := sphere(0.6, Color("#ff9b50"), Vector3(q.x, y + 3.2, q.y), world)
-		orb.material_override = glow_mat(Color("#ff9b50"), 1.0)
-		var beam := cyl(0.8, 0.8, 70.0, Color("#ffb070"), Vector3(q.x, y + 38.0, q.y), world, 10)
-		beam.material_override = ind_mat(Color("#ffa05a"), 0.4)
-		beam.material_override.no_depth_test = false
-		beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		shrines.append({"name": "Santuario " + SHRINE_NAMES[i], "x": q.x, "z": q.y, "found": false, "orb": orb, "beam": beam})
+	# santuarios, torre, mazmorras y lugares extra del plano
+	build_landmarks()
 	# posadas en los caminos, con corral y caballos
 	var inn_names = ["Posada del Camino Real", "Posada del Río", "Posada del Viajero", "Posada de la Encrucijada"]
 	var inns := []
@@ -2294,8 +2442,8 @@ func build_points_of_interest() -> void:
 		lb2.rotation.y = PI
 		world.add_child(lb2)
 	# arcos de piedra y columnas en el campo (puntos de referencia)
-	for i in 7:
-		var q := find_site(Vector2(r.randf_range(-400, 400), r.randf_range(-260, 400)), 6.0)
+	for i in 14:
+		var q := find_site(rand_map(r), 6.0)
 		if q.x == INF:
 			continue
 		var a := r.randf() * TAU
@@ -2334,18 +2482,19 @@ func build_points_of_interest() -> void:
 		add_chest(q, int(cp.tier), i)
 	var placed := 0
 	var tries := 0
-	while placed < 18 and tries < 2000:
+	while placed < 40 and tries < 4000:
 		tries += 1
-		var q := Vector2(r.randf_range(-460, 460), r.randf_range(-460, 460))
+		var q := rand_map(r)
 		if not site_ok(q.x, q.y, 2.0):
 			continue
 		add_chest(q, max(0, zone_at(q.x, q.y).tier), -1)
 		placed += 1
 	# bandadas de pájaros que dan vueltas
-	for i in 12:
+	for i in 24:
 		var fl := Node3D.new()
-		var cx := r.randf_range(-420, 420)
-		var cz := r.randf_range(-420, 420)
+		var fq := rand_map(r)
+		var cx := fq.x
+		var cz := fq.y
 		fl.position = Vector3(cx, H(cx, cz) + r.randf_range(18, 32), cz)
 		world.add_child(fl)
 		var rad := r.randf_range(12, 26)
@@ -2373,6 +2522,10 @@ func build_points_of_interest() -> void:
 		if i == 0:
 			box(Vector3(0.8, 0.9, 0.5), Color("#6b4f33"), Vector3(0, 1.2, -0.45), nd)
 		travelers.append({"name": who[i][0], "road": road, "seg": 1, "t": 0.2, "dir": 1, "node": nd, "x": 0.0, "z": 0.0})
+
+# un punto al azar dentro del plano del reino
+func rand_map(r: RandomNumberGenerator) -> Vector2:
+	return Vector2(r.randf_range(Terrain.MIN_X, Terrain.MAX_X), r.randf_range(Terrain.MIN_Z, Terrain.MAX_Z))
 
 # flecha según hacia dónde queda algo (el norte es arriba, como en el mapa)
 func arrow_to(v: Vector2) -> String:
@@ -2430,9 +2583,22 @@ func update_world_life(dt: float) -> void:
 	for sh in shrines:
 		if not sh.found and d2(P.x, P.z, sh.x, sh.z) < 6.0:
 			sh.found = true
+			sh.known = true
 			sh.orb.material_override = glow_mat(Color("#7ec8ff"), 1.2)
-			sh.beam.visible = false
-			toast("%s descubierto · viaje rápido desde el minimapa" % sh.name)
+			if sh.beam:
+				sh.beam.visible = false
+			toast("%s descubierto · %s%s · viaje rápido desde el minimapa (el interior llega pronto)" % [sh.name, sh.tipo, " · disputable" if sh.disputable else ""])
+	# la torre se activa al llegar a su puerta
+	if not tower.is_empty() and not tower.active and d2(P.x, P.z, tower.x, tower.z) < 7.0:
+		activate_tower()
+	# mazmorras: todavía cerradas
+	for dg in dungeons:
+		dg.warned = max(0.0, dg.warned - dt)
+		if d2(P.x, P.z, dg.x, dg.z) < 6.0:
+			dg.known = true
+			if dg.warned <= 0.0:
+				dg.warned = 6.0
+				toast("%s · Nv %d–%d · la mazmorra abre más adelante" % [dg.name, dg.lvl[0], dg.lvl[1]])
 	# cofres
 	for c in chests:
 		if c.open:
@@ -2490,6 +2656,8 @@ func try_fast_travel(pos: Vector2) -> bool:
 	for sh in shrines:
 		if sh.found:
 			targets.append([sh.name, Vector2(sh.x, sh.z)])
+	if not tower.is_empty() and tower.active:
+		targets.append(["Torre del Imperio", Vector2(tower.x, tower.z) + Vector2(0, 8)])
 	for k in CITIES:
 		targets.append([CITIES[k].name, CITIES[k].spawn])
 	for t in targets:
@@ -5803,9 +5971,21 @@ func draw_minimap(font: Font) -> void:
 				var op: Vector2 = to_map.call(ov.x, ov.z)
 				overlay.draw_rect(Rect2(op - Vector2(2, 2), Vector2(4, 4)), Data.ORES[ov.kind].gem)
 	for sh in shrines:
-		if sh.found:
+		if sh.found or sh.known:          # los conocidos (por la torre) en naranja; los descubiertos, en celeste
 			var sp: Vector2 = to_map.call(sh.x, sh.z)
-			overlay.draw_colored_polygon(PackedVector2Array([sp + Vector2(0, -5), sp + Vector2(4.5, 3.5), sp + Vector2(-4.5, 3.5)]), Color("#7ec8ff"))
+			var tri := PackedVector2Array([sp + Vector2(0, -5), sp + Vector2(4.5, 3.5), sp + Vector2(-4.5, 3.5)])
+			if sh.found:
+				overlay.draw_colored_polygon(tri, Color("#7ec8ff"))
+			else:
+				tri.append(tri[0])
+				overlay.draw_polyline(tri, Color("#ffb070"), 1.5)
+	for dg in dungeons:
+		if dg.known:
+			var dp: Vector2 = to_map.call(dg.x, dg.z)
+			overlay.draw_colored_polygon(PackedVector2Array([dp + Vector2(0, -4), dp + Vector2(4, 0), dp + Vector2(0, 4), dp + Vector2(-4, 0)]), Color("#b0703a"))
+	if not tower.is_empty():
+		var tp: Vector2 = to_map.call(tower.x, tower.z)
+		overlay.draw_rect(Rect2(tp - Vector2(2, 5), Vector2(4, 10)), Color("#7ec8ff") if tower.active else Color("#f2e6c8"))
 	for m in mobs:
 		if m.dead <= 0 and m.d.ai == "brute":
 			overlay.draw_circle(to_map.call(m.x, m.z), 3.5, Color("#f85149"))
